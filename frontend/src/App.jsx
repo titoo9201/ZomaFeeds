@@ -2,17 +2,16 @@ import React from 'react'
 
 import './styles/theme.css'
 import AppRoutes from './routes/AppRoutes'
-import ThemeToggle from './components/ThemeToggle'
-import CookieConsent from './components/CookieConsent'
+import './components/ThemeToggle'
+import SiteNotice from './components/SiteNotice'
 
 function App() {
 
 
   return (
     <>
-      <ThemeToggle />
       <AppRoutes />
-      <CookieConsent />
+      <SiteNotice />
     </>
   )
 }

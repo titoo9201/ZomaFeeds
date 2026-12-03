@@ -1,14 +1,13 @@
 const userModel = require("../models/user.model")
 const foodPartnerModel = require("../models/foodpartner.model")
 const riderModel = require("../models/rider.model")
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
 const storageService = require('../services/storage.service');
 const mailService = require('../services/mail.service');
 const otpService = require('../services/otp.service');
 const { v4: uuid } = require('uuid');
-const { setAuthCookie, clearAuthCookie } = require('../utils/authCookie');
+const { setAuthCookie, clearAuthCookie, readRoleSession, ROLES } = require('../utils/authCookie');
 const { isValidEmail, isAcceptableRegistrationEmail } = require('../utils/emailValidation');
+const { parseCuisines } = require('../config/cuisines');
 
 async function requestOtp(req, res) {
     try {
@@ -42,10 +41,10 @@ async function requestOtp(req, res) {
 
 async function registerUser(req, res) {
     try {
-        const { fullName, email, password, otp } = req.body;
+        const { fullName, email, otp } = req.body;
 
         if (!isAcceptableRegistrationEmail(email)) return res.status(400).json({ message: 'Please enter a valid email address' });
-        if (!password && !otp) return res.status(400).json({ message: 'Provide a password or an OTP to register' });
+        if (!otp) return res.status(400).json({ message: 'Enter the 4-digit code sent to your email' });
 
         const isUserAlreadyExists = await userModel.findOne({
             email
@@ -57,19 +56,13 @@ async function registerUser(req, res) {
             })
         }
 
-        let hashedPassword;
-        if (otp) {
-            const isOtpValid = await otpService.verifyOtp({ email, role: 'user', purpose: 'register', otp });
-            if (!isOtpValid) return res.status(400).json({ message: 'Invalid or expired OTP' });
-        } else {
-            hashedPassword = await bcrypt.hash(password, 10);
-        }
+        const isOtpValid = await otpService.verifyOtp({ email, role: 'user', purpose: 'register', otp });
+        if (!isOtpValid) return res.status(400).json({ message: 'Invalid or expired OTP' });
 
         const uploaded = req.file ? await storageService.uploadFile(req.file.buffer, `profile-${uuid()}`) : null;
         const user = await userModel.create({
             fullName,
             email,
-            password: hashedPassword,
             profilePicture: uploaded?.url,
             profilePictureFileId: uploaded?.fileId
         })
@@ -94,7 +87,7 @@ async function registerUser(req, res) {
 
 async function loginUser(req, res) {
     try {
-        const { email, password, otp } = req.body;
+        const { email, otp } = req.body;
 
         const user = await userModel.findOne({
             email
@@ -102,18 +95,13 @@ async function loginUser(req, res) {
 
         if (!user) {
             return res.status(400).json({
-                message: "Invalid email or password"
+                message: "No account found with this email"
             })
         }
 
-        if (otp) {
-            const isOtpValid = await otpService.verifyOtp({ email, role: 'user', purpose: 'login', otp });
-            if (!isOtpValid) return res.status(400).json({ message: 'Invalid or expired OTP' });
-        } else {
-            if (!user.password) return res.status(400).json({ message: 'This account has no password set. Log in with an OTP instead.' });
-            const isPasswordValid = await bcrypt.compare(password || '', user.password);
-            if (!isPasswordValid) return res.status(400).json({ message: "Invalid email or password" });
-        }
+        if (!otp) return res.status(400).json({ message: 'Enter the 4-digit code sent to your email' });
+        const isOtpValid = await otpService.verifyOtp({ email, role: 'user', purpose: 'login', otp });
+        if (!isOtpValid) return res.status(400).json({ message: 'Invalid or expired OTP' });
 
         setAuthCookie(res, user._id, 'user');
 
@@ -133,7 +121,7 @@ async function loginUser(req, res) {
 }
 
 function logoutUser(req, res) {
-    clearAuthCookie(res);
+    clearAuthCookie(res, 'user', req);
     res.status(200).json({
         message: "User logged out successfully"
     });
@@ -142,10 +130,10 @@ function logoutUser(req, res) {
 
 async function registerFoodPartner(req, res) {
     try {
-        const { name, email, password, otp, phone, address: addressText, contactName, restaurantType, lat, lng } = req.body;
+        const { name, email, otp, phone, address: addressText, contactName, restaurantType, lat, lng } = req.body;
 
         if (!isAcceptableRegistrationEmail(email)) return res.status(400).json({ message: 'Please enter a valid email address' });
-        if (!password && !otp) return res.status(400).json({ message: 'Provide a password or an OTP to register' });
+        if (!otp) return res.status(400).json({ message: 'Enter the 4-digit code sent to your email' });
         if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) return res.status(400).json({ message: 'A location is required — use GPS or paste a Google Maps link' });
 
         const isAccountAlreadyExists = await foodPartnerModel.findOne({
@@ -158,13 +146,8 @@ async function registerFoodPartner(req, res) {
             })
         }
 
-        let hashedPassword;
-        if (otp) {
-            const isOtpValid = await otpService.verifyOtp({ email, role: 'foodPartner', purpose: 'register', otp });
-            if (!isOtpValid) return res.status(400).json({ message: 'Invalid or expired OTP' });
-        } else {
-            hashedPassword = await bcrypt.hash(password, 10);
-        }
+        const isOtpValid = await otpService.verifyOtp({ email, role: 'foodPartner', purpose: 'register', otp });
+        if (!isOtpValid) return res.status(400).json({ message: 'Invalid or expired OTP' });
 
         const uploaded = req.file ? await storageService.uploadFile(req.file.buffer, `profile-${uuid()}`) : null;
         // No free-text address to geocode — location comes from GPS or a pasted Maps link,
@@ -175,13 +158,14 @@ async function registerFoodPartner(req, res) {
         const foodPartner = await foodPartnerModel.create({
             name,
             email,
-            password: hashedPassword,
             phone,
             address,
             contactName,
             profilePicture: uploaded?.url,
             profilePictureFileId: uploaded?.fileId,
             restaurantType,
+            cuisines: parseCuisines(req.body.cuisines) || [],
+            ...(Number.isFinite(Number(req.body.prepTimeMinutes)) && Number(req.body.prepTimeMinutes) >= 5 && Number(req.body.prepTimeMinutes) <= 120 ? { prepTimeMinutes: Math.round(Number(req.body.prepTimeMinutes)) } : {}),
             location: { type: 'Point', coordinates: [Number(lng), Number(lat)] }
         })
 
@@ -209,7 +193,7 @@ async function registerFoodPartner(req, res) {
 
 async function loginFoodPartner(req, res) {
     try {
-        const { email, password, otp } = req.body;
+        const { email, otp } = req.body;
 
         const foodPartner = await foodPartnerModel.findOne({
             email
@@ -217,18 +201,13 @@ async function loginFoodPartner(req, res) {
 
         if (!foodPartner) {
             return res.status(400).json({
-                message: "Invalid email or password"
+                message: "No account found with this email"
             })
         }
 
-        if (otp) {
-            const isOtpValid = await otpService.verifyOtp({ email, role: 'foodPartner', purpose: 'login', otp });
-            if (!isOtpValid) return res.status(400).json({ message: 'Invalid or expired OTP' });
-        } else {
-            if (!foodPartner.password) return res.status(400).json({ message: 'This account has no password set. Log in with an OTP instead.' });
-            const isPasswordValid = await bcrypt.compare(password || '', foodPartner.password);
-            if (!isPasswordValid) return res.status(400).json({ message: "Invalid email or password" });
-        }
+        if (!otp) return res.status(400).json({ message: 'Enter the 4-digit code sent to your email' });
+        const isOtpValid = await otpService.verifyOtp({ email, role: 'foodPartner', purpose: 'login', otp });
+        if (!isOtpValid) return res.status(400).json({ message: 'Invalid or expired OTP' });
 
         setAuthCookie(res, foodPartner._id, 'foodPartner');
 
@@ -249,17 +228,19 @@ async function loginFoodPartner(req, res) {
 }
 
 function logoutFoodPartner(req, res) {
-    clearAuthCookie(res);
+    clearAuthCookie(res, 'foodPartner', req);
     res.status(200).json({
         message: "Food partner logged out successfully"
     });
 }
 
+// GET /api/auth/me?role=user|foodPartner|rider — the session for that role (each role has its own
+// cookie). Without ?role, the first role this browser is logged in as.
 async function getCurrentSession(req, res) {
-    const token = req.cookies.token;
-    if (!token) return res.status(401).json({ message: 'Not authenticated' });
+    const wanted = ROLES.includes(req.query.role) ? [req.query.role] : ROLES;
+    const decoded = wanted.map(role => readRoleSession(req.cookies, role)).find(Boolean);
+    if (!decoded) return res.status(401).json({ message: 'Not authenticated' });
     try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
         const Model = decoded.role === 'user' ? userModel : decoded.role === 'foodPartner' ? foodPartnerModel : riderModel;
         const account = await Model.findById(decoded.id).select('-password');
         if (!account) return res.status(401).json({ message: 'Account not found' });

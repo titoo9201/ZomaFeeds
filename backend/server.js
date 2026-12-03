@@ -4,8 +4,14 @@ const http = require('http');
 const app = require('./src/app');
 const connectDB = require('./src/db/db');
 const { initSocket } = require('./src/socket');
+const { startOpeningNotifier } = require('./src/services/openingNotifier');
+const { startStoryCleanup } = require('./src/services/storyCleanup');
+const { startOrderAutoCancel } = require('./src/services/orderAutoCancel');
 
 connectDB();
+startOpeningNotifier();
+startStoryCleanup();
+startOrderAutoCancel();
 
 const server = http.createServer(app);
 initSocket(server);

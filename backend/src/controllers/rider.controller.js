@@ -1,6 +1,5 @@
 const riderModel = require('../models/rider.model');
 const orderModel = require('../models/order.model');
-const bcrypt = require('bcryptjs');
 const otpService = require('../services/otp.service');
 const storageService = require('../services/storage.service');
 const { v4: uuid } = require('uuid');
@@ -10,25 +9,20 @@ const { isAcceptableRegistrationEmail } = require('../utils/emailValidation');
 
 async function registerRider(req, res) {
     try {
-        const { name, email, password, otp, phone, vehicleNumber } = req.body;
+        const { name, email, otp, phone, vehicleNumber } = req.body;
 
         if (!isAcceptableRegistrationEmail(email)) return res.status(400).json({ message: 'Please enter a valid email address' });
-        if (!password && !otp) return res.status(400).json({ message: 'Provide a password or an OTP to register' });
+        if (!otp) return res.status(400).json({ message: 'Enter the 4-digit code sent to your email' });
         if (!phone?.trim() || !vehicleNumber?.trim()) return res.status(400).json({ message: 'Phone and vehicle number are required' });
 
         const existingRider = await riderModel.findOne({ email });
         if (existingRider) return res.status(400).json({ message: 'Rider account already exists' });
 
-        let hashedPassword;
-        if (otp) {
-            const isOtpValid = await otpService.verifyOtp({ email, role: 'rider', purpose: 'register', otp });
-            if (!isOtpValid) return res.status(400).json({ message: 'Invalid or expired OTP' });
-        } else {
-            hashedPassword = await bcrypt.hash(password, 10);
-        }
+        const isOtpValid = await otpService.verifyOtp({ email, role: 'rider', purpose: 'register', otp });
+        if (!isOtpValid) return res.status(400).json({ message: 'Invalid or expired OTP' });
 
         const uploaded = req.file ? await storageService.uploadFile(req.file.buffer, `profile-${uuid()}`) : null;
-        const rider = await riderModel.create({ name, email, password: hashedPassword, phone: phone.trim(), vehicleNumber: vehicleNumber.trim(), profilePicture: uploaded?.url, profilePictureFileId: uploaded?.fileId });
+        const rider = await riderModel.create({ name, email, phone: phone.trim(), vehicleNumber: vehicleNumber.trim(), profilePicture: uploaded?.url, profilePictureFileId: uploaded?.fileId });
 
         setAuthCookie(res, rider._id, 'rider');
 
@@ -44,18 +38,13 @@ async function registerRider(req, res) {
 
 async function loginRider(req, res) {
     try {
-        const { email, password, otp } = req.body;
+        const { email, otp } = req.body;
         const rider = await riderModel.findOne({ email })
-        if (!rider) return res.status(400).json({ message: "Invalid email or password" })
+        if (!rider) return res.status(400).json({ message: "No account found with this email" })
 
-        if (otp) {
-            const isOtpValid = await otpService.verifyOtp({ email, role: 'rider', purpose: 'login', otp });
-            if (!isOtpValid) return res.status(400).json({ message: 'Invalid or expired OTP' });
-        } else {
-            if (!rider.password) return res.status(400).json({ message: 'This account has no password set. Log in with an OTP instead.' });
-            const isPasswordValid = await bcrypt.compare(password || '', rider.password);
-            if (!isPasswordValid) return res.status(400).json({ message: "Invalid email or password" });
-        }
+        if (!otp) return res.status(400).json({ message: 'Enter the 4-digit code sent to your email' });
+        const isOtpValid = await otpService.verifyOtp({ email, role: 'rider', purpose: 'login', otp });
+        if (!isOtpValid) return res.status(400).json({ message: 'Invalid or expired OTP' });
 
         setAuthCookie(res, rider._id, 'rider');
 
@@ -70,7 +59,7 @@ async function loginRider(req, res) {
 }
 
 function logoutRider(req, res) {
-    clearAuthCookie(res);
+    clearAuthCookie(res, 'rider', req);
     res.status(200).json({ message: "Rider logged out successfully" });
 }
 
@@ -102,9 +91,14 @@ async function getRiderStats(riderId) {
 
     const today = delivered.filter(order => order.updatedAt >= startOfToday);
     const yesterday = delivered.filter(order => order.updatedAt >= startOfYesterday && order.updatedAt < startOfToday);
-    const past = delivered.filter(order => order.updatedAt >= startOfRange && order.updatedAt < startOfYesterday);
+    // "Past 30 days" includes today and yesterday (it's the whole last-30-days window).
+    const past = delivered.filter(order => order.updatedAt >= startOfRange);
+
+    const [ratingStats] = await orderModel.aggregate([{ $match: { rider: riderId, riderRating: { $gte: 1 } } }, { $group: { _id: null, avg: { $avg: '$riderRating' }, count: { $sum: 1 } } }]);
 
     return {
+        averageRating: ratingStats ? Number(ratingStats.avg.toFixed(1)) : 0,
+        ratingCount: ratingStats?.count || 0,
         deliveriesCompleted: delivered.length,
         totalRevenue: Number(delivered.reduce((sum, order) => sum + (order.deliveryFee || 0), 0).toFixed(2)),
         stats: { today: bucket(today), yesterday: bucket(yesterday), past: bucket(past) }

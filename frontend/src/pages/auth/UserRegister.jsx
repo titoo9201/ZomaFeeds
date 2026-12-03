@@ -1,10 +1,8 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import '../../styles/auth-shared.css';
-import api from '../../config/api';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import api from '../../config/api';
+import AuthShell, { AuthError, AuthFilePicker } from '../../components/AuthShell';
 import AuthCredentialField from '../../components/AuthCredentialField';
-import AuthClose from '../../components/AuthClose';
 
 const UserRegister = () => {
 
@@ -18,14 +16,12 @@ const UserRegister = () => {
 
         const firstName = e.target.firstName.value;
         const lastName = e.target.lastName.value;
-        const password = e.target.password?.value;
         const otp = e.target.otp?.value;
         const profilePicture = e.target.profilePicture.files[0];
 
         const formData = new FormData();
         formData.append('fullName', firstName + " " + lastName);
         formData.append('email', email);
-        if (password) formData.append('password', password);
         if (otp) formData.append('otp', otp);
         if (profilePicture) formData.append('profilePicture', profilePicture);
 
@@ -43,44 +39,24 @@ const UserRegister = () => {
     };
 
     return (
-        <div className="auth-page-wrapper">
-            <AuthClose />
-            <div className="auth-card" role="region" aria-labelledby="user-register-title">
-                <header>
-                    <h1 id="user-register-title" className="auth-title">Create your account</h1>
-                    <p className="auth-subtitle">Join to explore and enjoy delicious meals.</p>
-                </header>
-                <nav className="auth-alt-action" style={{ marginTop: '-4px' }}>
-                    <strong style={{ fontWeight: 600 }}>Switch:</strong> <Link to="/user/register" state={{ internal: true }}>User</Link> • <Link to="/food-partner/register" state={{ internal: true }}>Food partner</Link>
-                </nav>
-                <form className="auth-form" onSubmit={handleSubmit}>
-                    <div className="two-col">
-                        <div className="field-group">
-                            <label htmlFor="firstName">First Name</label>
-                            <input id="firstName" name="firstName" placeholder="Rahul" autoComplete="given-name" required />
-                        </div>
-                        <div className="field-group">
-                            <label htmlFor="lastName">Last Name</label>
-                            <input id="lastName" name="lastName" placeholder="singh" autoComplete="family-name" required />
-                        </div>
+        <AuthShell titleId="user-register-title" title="Create your account" subtitle="Join to explore and enjoy delicious meals." mode="register" loginTo="/user/login" registerTo="/user/register">
+            <form className="au-form" onSubmit={handleSubmit}>
+                <div className="au-group">
+                    <div className="au-grid">
+                        <input className="au-input" id="firstName" name="firstName" placeholder="First name" aria-label="First name" autoComplete="given-name" required />
+                        <input className="au-input" id="lastName" name="lastName" placeholder="Last name" aria-label="Last name" autoComplete="family-name" required />
                     </div>
-                    <div className="field-group">
-                        <label htmlFor="email">Email</label>
-                        <input id="email" name="email" type="email" placeholder="you@example.com" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-                    </div>
-                    <AuthCredentialField role="user" purpose="register" email={email} />
-                    <div className="field-group">
-                        <label htmlFor="profilePicture">Profile picture <span className="small-note">(optional, max 5 MB)</span></label>
-                        <input id="profilePicture" name="profilePicture" type="file" accept="image/*" />
-                    </div>
-                    {error && <p className="error-text" role="alert">{error}</p>}
-                    <button className="auth-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Creating account...' : 'Sign Up'}</button>
-                </form>
-                <div className="auth-alt-action">
-                    Already have an account? <Link to="/user/login" state={{ internal: true }}>Sign in</Link>
+                    <AuthFilePicker label="Upload profile photo (optional)" />
                 </div>
-            </div>
-        </div>
+                <div className="au-field">
+                    <label className="au-label" htmlFor="email">Email</label>
+                    <input className="au-input" id="email" name="email" type="email" placeholder="you@example.com" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                </div>
+                <AuthCredentialField role="user" purpose="register" email={email} />
+                <AuthError>{error}</AuthError>
+                <button className="au-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Creating account...' : 'Sign Up'}</button>
+            </form>
+        </AuthShell>
     );
 };
 

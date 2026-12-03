@@ -1,0 +1,23 @@
+/* AddressDetailsForm (Stitch C-12 "Add / edit details") */
+.ad-form { display: grid; gap: 12px; min-width: 0; }
+.ad-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ad-chip {
+  min-height: 36px; padding: 0 14px; border-radius: var(--radius-full);
+  border: 1px solid var(--color-border); background: var(--color-surface-alt); color: var(--color-text);
+  font: inherit; font-size: .75rem; line-height: 16px; font-weight: 600; letter-spacing: .1px; cursor: pointer;
+}
+.ad-chip:hover:not(.is-active) { border-color: var(--color-text); }
+.ad-chip.is-active { border-color: var(--zf-primary); background: var(--zf-primary); color: #FFFFFF; }
+.ad-input {
+  width: 100%; min-height: 44px; padding: 0 14px; border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border); background: var(--color-surface-alt); color: var(--color-text);
+  font: inherit; font-size: .875rem; line-height: 20px; outline: none;
+}
+.ad-input::placeholder { color: var(--color-text-secondary); }
+.ad-input:focus { border-color: var(--zf-primary); box-shadow: 0 0 0 1px var(--zf-primary); }
+.ad-note { font-size: .75rem; }
+
+@media (min-width: 960px) {
+  .ad-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ad-chip { min-height: 40px; }
+}

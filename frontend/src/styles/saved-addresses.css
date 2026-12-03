@@ -1,10 +1,20 @@
-@import './theme.css';
-
-.saved-addresses { display: grid; gap: 14px; }
-.saved-address-card { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 16px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
-.saved-address-card strong { display: block; margin-bottom: 4px; }
-.saved-address-card p { margin: 0; color: var(--color-text-secondary); font-size: .88rem; line-height: 1.4; }
-.saved-address-actions { display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
-.saved-address-actions button { white-space: nowrap; }
-.saved-address-add-btn { justify-self: start; padding: 9px 16px; border-radius: 999px; border: 1.5px dashed var(--color-border); background: transparent; color: var(--color-text); font-weight: 700; font-size: .85rem; cursor: pointer; }
-.saved-address-add-btn:hover { border-color: var(--color-accent); color: var(--color-accent); }
+/* G-09 saved addresses list + add/edit form (Stitch C-12 card styling) */
+.saved-addresses { display: grid; gap: 12px; min-width: 0; }
+.saved-addresses-list { display: grid; gap: 10px; }
+.saved-address-card { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); min-width: 0; }
+.saved-address-card.is-editing { border: 2px solid var(--zf-primary); padding: 13px; }
+.saved-address-card__icon { flex: 0 0 auto; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--color-border); background: var(--color-surface-alt); color: var(--zf-primary); }
+:root[data-theme="dark"] .saved-address-card__icon { color: #FAFAFA; }
+.saved-address-card__body { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.saved-address-card strong { font-size: .875rem; line-height: 20px; font-weight: 600; }
+.saved-address-card p { margin: 0; color: var(--color-text-secondary); font-size: .875rem; line-height: 20px; overflow-wrap: anywhere; }
+.saved-address-card small { color: var(--color-text-secondary); font-size: .75rem; line-height: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.saved-address-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; flex: 0 0 auto; }
+.saved-address-actions .btn-primary { white-space: nowrap; min-height: 40px; padding: 0 14px; font-size: .75rem; }
+.saved-address-icon-btn { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--color-text-secondary); cursor: pointer; }
+.saved-address-icon-btn:hover { background: var(--color-surface-alt); color: var(--color-text); }
+.saved-address-icon-btn--danger:hover { color: var(--zf-error-text); }
+.saved-address-add-btn { justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: var(--radius-full); border: 1px dashed color-mix(in srgb, var(--color-text-secondary) 55%, transparent); background: transparent; color: var(--color-text); font: inherit; font-weight: 600; font-size: .8125rem; cursor: pointer; }
+.saved-address-add-btn:hover { border-color: var(--color-text); }
+.saved-address-form { gap: 12px; margin-top: 0; }
+.saved-address-form__title { margin: 0; font-family: var(--font-stack); font-size: 1rem; line-height: 22px; font-weight: 600; }

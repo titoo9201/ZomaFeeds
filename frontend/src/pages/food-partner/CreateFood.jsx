@@ -1,259 +1,209 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import api from '../../config/api';
-import '../../styles/create-food.css';
-import '../../styles/manage-food.css';
-import { useNavigate } from 'react-router-dom';
-import PageNav from '../../components/PageNav';
-import SongPicker from '../../components/SongPicker';
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { CloudUpload, Film, Image as ImageIcon, AlertTriangle } from 'lucide-react'
+import api from '../../config/api'
+import '../../styles/partner.css'
+import '../../styles/create-food.css'
+import { PartnerSubHeader } from '../../components/PartnerBottomNav'
+import SongPicker from '../../components/SongPicker'
+import SongOverlay from '../../components/song/SongOverlay'
+import CategoryChips from '../../components/partner/CategoryChips'
 
+const formatClock = seconds => {
+  const total = Math.max(0, Math.round(seconds || 0))
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+}
+
+// R-05 / R-06 — create a menu reel (Stitch r_05): media column (dropzone · preview + progress ·
+// error) and details column (dish details + category chips · song picker card · publish).
 const CreateFood = () => {
-    const [ name, setName ] = useState('');
-    const [ description, setDescription ] = useState('');
-    const [ category, setCategory ] = useState('');
-    const [ price, setPrice ] = useState(1);
-    const [ song, setSong ] = useState(null);
-    const [ videoFile, setVideoFile ] = useState(null);
-    const [ videoURL, setVideoURL ] = useState('');
-    const [ videoDuration, setVideoDuration ] = useState(null);
-    const [ mediaType, setMediaType ] = useState('video');
-    const [ fileError, setFileError ] = useState('');
-    const [ submitError, setSubmitError ] = useState('');
-    const [ isUploading, setIsUploading ] = useState(false);
-    const [ uploadProgress, setUploadProgress ] = useState(0);
-    const fileInputRef = useRef(null);
-    const previewVideoRef = useRef(null);
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [category, setCategory] = useState('')
+  const [price, setPrice] = useState(1)
+  const [song, setSong] = useState(null)
+  const [videoFile, setVideoFile] = useState(null)
+  const [videoURL, setVideoURL] = useState('')
+  const [videoDuration, setVideoDuration] = useState(null)
+  const [mediaType, setMediaType] = useState('video')
+  const [fileError, setFileError] = useState('')
+  const [submitError, setSubmitError] = useState('')
+  const [isUploading, setIsUploading] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState(0)
+  const [isDragging, setIsDragging] = useState(false)
+  const fileInputRef = useRef(null)
+  const previewVideoRef = useRef(null)
+  const navigate = useNavigate()
 
-    const navigate = useNavigate();
+  useEffect(() => {
+    if (!videoFile) {
+      setVideoURL('')
+      setVideoDuration(null)
+      return undefined
+    }
+    const url = URL.createObjectURL(videoFile)
+    setVideoURL(url)
+    setVideoDuration(null)
+    return () => URL.revokeObjectURL(url)
+  }, [videoFile])
 
-    useEffect(() => {
-        if (!videoFile) {
-            setVideoURL('');
-            setVideoDuration(null);
-            return;
-        }
-        const url = URL.createObjectURL(videoFile);
-        setVideoURL(url);
-        setVideoDuration(null);
-        return () => URL.revokeObjectURL(url);
-    }, [ videoFile ]);
+  useEffect(() => {
+    if (mediaType !== 'video' || videoDuration == null) return
+    if (videoDuration < 5 || videoDuration > 30) {
+      setFileError(`Video must be between 5 and 30 seconds long (this one is ${Math.round(videoDuration)}s).`)
+      setVideoFile(null)
+    }
+  }, [videoDuration, mediaType])
 
-    useEffect(() => {
-        if (mediaType !== 'video' || videoDuration == null) return;
-        if (videoDuration < 5 || videoDuration > 30) {
-            setFileError(`Video must be between 5 and 30 seconds long (this one is ${Math.round(videoDuration)}s).`);
-            setVideoFile(null);
-        }
-    }, [ videoDuration, mediaType ]);
+  const acceptFile = file => {
+    if (file.type.startsWith('image/')) {
+      if (file.size > 15 * 1024 * 1024) { setFileError('Photo must be smaller than 15 MB.'); return }
+      setFileError('')
+      setMediaType('image')
+      setVideoFile(file)
+      return
+    }
+    if (file.type.startsWith('video/')) {
+      if (file.size > 100 * 1024 * 1024) { setFileError('Video must be smaller than 100 MB.'); return }
+      setFileError('')
+      setMediaType('video')
+      setVideoFile(file)
+      return
+    }
+    setFileError('Please select a valid photo or video file.')
+  }
 
-    const acceptFile = file => {
-        if (file.type.startsWith('image/')) {
-            if (file.size > 15 * 1024 * 1024) { setFileError('Photo must be smaller than 15 MB.'); return; }
-            setFileError('');
-            setMediaType('image');
-            setVideoFile(file);
-            return;
-        }
-        if (file.type.startsWith('video/')) {
-            if (file.size > 100 * 1024 * 1024) { setFileError('Video must be smaller than 100 MB.'); return; }
-            setFileError('');
-            setMediaType('video');
-            setVideoFile(file);
-            return;
-        }
-        setFileError('Please select a valid photo or video file.');
-    };
+  const onFileChange = event => {
+    const file = event.target.files && event.target.files[0]
+    event.target.value = ''
+    if (!file) return
+    acceptFile(file)
+  }
 
-    const onFileChange = (e) => {
-        const file = e.target.files && e.target.files[ 0 ];
-        if (!file) { setVideoFile(null); setFileError(''); return; }
-        acceptFile(file);
-    };
+  const onDrop = event => {
+    event.preventDefault()
+    event.stopPropagation()
+    setIsDragging(false)
+    const file = event.dataTransfer?.files?.[0]
+    if (file) acceptFile(file)
+  }
 
-    const onDrop = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const file = e.dataTransfer?.files?.[ 0 ];
-        if (!file) { return; }
-        acceptFile(file);
-    };
+  const openFileDialog = () => fileInputRef.current?.click()
 
-    const onDragOver = (e) => {
-        e.preventDefault();
-    };
+  const togglePreviewPlayback = () => {
+    const video = previewVideoRef.current
+    if (!video) return
+    if (video.paused) video.play().catch(() => {})
+    else video.pause()
+  }
 
-    const openFileDialog = () => fileInputRef.current?.click();
+  const onSubmit = async event => {
+    event.preventDefault()
+    const formData = new FormData()
+    formData.append('name', name)
+    formData.append('description', description)
+    formData.append('category', category)
+    formData.append('price', price)
+    if (song) formData.append('song', JSON.stringify(song))
+    formData.append('mama', videoFile)
 
-    const togglePreviewPlayback = () => {
-        const video = previewVideoRef.current;
-        if (!video) return;
-        if (video.paused) video.play().catch(() => {});
-        else video.pause();
-    };
+    try {
+      setSubmitError('')
+      setIsUploading(true)
+      setUploadProgress(0)
+      await api.post('/api/food', formData, { onUploadProgress: progressEvent => { if (progressEvent.total) setUploadProgress(Math.round((progressEvent.loaded * 100) / progressEvent.total)) } })
+      navigate('/dashboard')
+    } catch (requestError) {
+      setSubmitError(requestError.response?.data?.message || 'Upload failed. Please try again.')
+    } finally {
+      setIsUploading(false)
+    }
+  }
 
-    const onSubmit = async (e) => {
-        e.preventDefault();
+  const isDisabled = useMemo(() => !name.trim() || !videoFile || !category, [name, videoFile, category])
+  const missing = [!videoFile && 'a photo or video', !name.trim() && 'a dish name', !category && 'a category'].filter(Boolean)
+  const error = fileError || submitError
 
-        const formData = new FormData();
-
-        formData.append('name', name);
-        formData.append('description', description);
-        formData.append('category', category);
-        formData.append('price', price);
-        if (song) formData.append('song', JSON.stringify(song));
-        formData.append("mama", videoFile);
-
-        try {
-            setSubmitError('');
-            setIsUploading(true);
-            setUploadProgress(0);
-            await api.post('/api/food', formData, { onUploadProgress: event => { if (event.total) setUploadProgress(Math.round((event.loaded * 100) / event.total)); } });
-            navigate('/dashboard');
-        } catch (requestError) {
-            setSubmitError(requestError.response?.data?.message || 'Upload failed. Please try again.');
-        } finally {
-            setIsUploading(false);
-        }
-
-    };
-
-    const isDisabled = useMemo(() => !name.trim() || !videoFile || !category, [ name, videoFile, category ]);
-
-    return (
-        <div className="create-food-page">
-            <PageNav homePath="/dashboard" />
-            <div className="create-food-card">
-                <header className="create-food-header">
-                    <h1 className="create-food-title">Create Food</h1>
-                    <p className="create-food-subtitle">Upload a short video or a photo, give it a name, and add a description.</p>
-                    <p className="small-note">Video length: minimum 5 seconds, maximum 30 seconds. Photos have no length limit.</p>
-                </header>
-
-                <form className="create-food-form" onSubmit={onSubmit}>
-                    <div className="field-group">
-                        <label htmlFor="foodVideo">Food Photo or Video</label>
-                        <input
-                            id="foodVideo"
-                            ref={fileInputRef}
-                            className="file-input-hidden"
-                            type="file"
-                            accept="video/*,image/*"
-                            onChange={onFileChange}
-                        />
-
-                        <div
-                            className="file-dropzone"
-                            role="button"
-                            tabIndex={0}
-                            onClick={openFileDialog}
-                            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFileDialog(); } }}
-                            onDrop={onDrop}
-                            onDragOver={onDragOver}
-                        >
-                            <div className="file-dropzone-inner">
-                                <svg className="file-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                    <path d="M10.8 3.2a1 1 0 0 1 .4-.08h1.6a1 1 0 0 1 1 1v1.6h1.6a1 1 0 0 1 1 1v1.6h1.6a1 1 0 0 1 1 1v7.2a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6.4a1 1 0 0 1 1-1h1.6V3.2a1 1 0 0 1 1-1h1.6a1 1 0 0 1 .6.2z" stroke="currentColor" strokeWidth="1.5" />
-                                    <path d="M9 12.75v-1.5c0-.62.67-1 1.2-.68l4.24 2.45c.53.3.53 1.05 0 1.35L10.2 16.82c-.53.31-1.2-.06-1.2-.68v-1.5" fill="currentColor" />
-                                </svg>
-                                <div className="file-dropzone-text">
-                                    <strong>Tap to upload</strong> or drag and drop
-                                </div>
-                                <div className="file-hint">Video (MP4, WebM, MOV • up to ~100MB) or Photo (JPG, PNG • up to ~15MB)</div>
-                            </div>
-                        </div>
-
-                        {fileError && <p className="error-text" role="alert">{fileError}</p>}
-
-                        {videoFile && (
-                            <div className="file-chip" aria-live="polite">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-                                    <path d="M9 12.75v-1.5c0-.62.67-1 1.2-.68l4.24 2.45c.53.3.53 1.05 0 1.35L10.2 16.82c-.53.31-1.2-.06-1.2-.68v-1.5" />
-                                </svg>
-                                <span className="file-chip-name">{videoFile.name}</span>
-                                <span className="file-chip-size">{(videoFile.size / 1024 / 1024).toFixed(1)} MB</span>
-                                <div className="file-chip-actions">
-                                    <button type="button" className="btn-ghost" onClick={openFileDialog}>Change</button>
-                                    <button type="button" className="btn-ghost danger" onClick={() => { setVideoFile(null); setFileError(''); }}>Remove</button>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-
-                    {videoURL && mediaType === 'video' && (
-                        <div className="video-preview">
-                            <button className="video-preview-button" type="button" onClick={togglePreviewPlayback} aria-label="Play or pause video preview">
-                                <video ref={previewVideoRef} className="video-preview-el" src={videoURL} muted playsInline preload="metadata" onLoadedMetadata={() => setVideoDuration(previewVideoRef.current?.duration || null)} />
-                                <span className="video-preview-hint" aria-hidden="true">Tap to play / pause</span>
-                            </button>
-                        </div>
-                    )}
-
-                    {videoURL && mediaType === 'image' && (
-                        <div className="video-preview">
-                            <img className="video-preview-el" src={videoURL} alt="Food preview" />
-                        </div>
-                    )}
-
-                    <div className="field-group">
-                        <label htmlFor="foodName">Name</label>
-                        <input
-                            id="foodName"
-                            type="text"
-                            placeholder="e.g., Spicy Paneer Wrap"
-                            value={name}
-                            onChange={(e) => setName(e.target.value)}
-                            required
-                        />
-                    </div>
-
-                    <div className="field-group">
-                        <label htmlFor="foodDesc">Description</label>
-                        <textarea
-                            id="foodDesc"
-                            rows={4}
-                            placeholder="Write a short description: ingredients, taste, spice level, etc."
-                            value={description}
-                            onChange={(e) => setDescription(e.target.value)}
-                        />
-                    </div>
-
-                    <div className="field-group">
-                        <label htmlFor="foodPrice">Price (₹)</label>
-                        <input
-                            id="foodPrice"
-                            type="number"
-                            min="0"
-                            step="1"
-                            value={price}
-                            onChange={(e) => setPrice(e.target.value)}
-                            required
-                        />
-                    </div>
-
-                    <div className="field-group">
-                        <label>Song (optional)</label>
-                        <SongPicker selectedSong={song} onSelect={setSong} onRemove={() => setSong(null)} videoDuration={mediaType === 'video' ? videoDuration : undefined} />
-                    </div>
-
-                    <div className="field-group">
-                        <label htmlFor="foodCategory">Category</label>
-                        <select id="foodCategory" value={category} onChange={(e) => setCategory(e.target.value)} required>
-                            <option value="">Choose a category</option>
-                            <option>Starters</option><option>Main Course - Veg</option><option>Main Course - Non Veg</option>
-                            <option>Breads / Indian Breads</option><option>Rice & Biryani</option><option>Fast Food / Quick Bites</option>
-                            <option>Soups & Salads</option><option>Desserts / Sweets (Meetha)</option><option>Beverages / Drinks</option>
-                        </select>
-                    </div>
-
-                    <div className="form-actions">
-                        {submitError && <p className="error-text" role="alert">{submitError}</p>}
-                        <button className="btn-primary" type="submit" disabled={isDisabled || isUploading}>
-                            {isUploading ? `Uploading ${uploadProgress}%...` : 'Save Food'}
-                        </button>
-                    </div>
-                </form>
-            </div>
+  return <div className="pc-page">
+    <PartnerSubHeader title="Create menu reel" />
+    <form className="pc-layout" onSubmit={onSubmit} noValidate>
+      <section className="pc-media" aria-label="Media upload">
+        <input id="foodVideo" ref={fileInputRef} className="pc-file-input" type="file" accept="video/*,image/*" onChange={onFileChange} tabIndex={-1} aria-hidden="true" />
+        <div
+          className={`pc-drop ${isDragging ? 'is-dragging' : ''}`}
+          role="button"
+          tabIndex={0}
+          aria-label="Upload a dish video or photo"
+          onClick={openFileDialog}
+          onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openFileDialog() } }}
+          onDrop={onDrop}
+          onDragOver={event => { event.preventDefault(); setIsDragging(true) }}
+          onDragLeave={() => setIsDragging(false)}
+        >
+          <span className="pc-drop__icon" aria-hidden="true"><CloudUpload size={24} strokeWidth={1.5} /></span>
+          <span className="pc-drop__text">
+            <span className="pt-title-md">Drag &amp; drop dish video (5–30s) or photo</span>
+            <span className="pt-label-sm pt-muted">MP4, MOV, or JPG · Vertical 9:16 recommended</span>
+          </span>
+          <span className="pt-btn pt-btn--primary pc-drop__btn">{videoFile ? 'Change media' : 'Browse media'}</span>
         </div>
-    );
-};
 
-export default CreateFood;
+        {videoFile && <div className="pt-card pc-preview" aria-live="polite">
+          <div className="pc-preview__frame">
+            {mediaType === 'video'
+              ? <button className="pc-preview__play" type="button" onClick={togglePreviewPlayback} aria-label="Play or pause video preview">
+                <video ref={previewVideoRef} src={videoURL || undefined} muted playsInline preload="metadata" onLoadedMetadata={() => setVideoDuration(previewVideoRef.current?.duration || null)} />
+              </button>
+              : <img src={videoURL || undefined} alt="Food preview" />}
+            {song?.sticker && <SongOverlay song={song} />}
+            <span className="pc-preview__badge pt-label-sm pt-tabular">{mediaType === 'video' ? `${videoDuration ? formatClock(videoDuration) : '--:--'} · Preview` : 'Photo · Preview'}</span>
+          </div>
+          {isUploading
+            ? <div className="pc-progress">
+              <div className="pc-progress__row"><span className="pt-label-md pc-progress__name">Uploading {videoFile.name}</span><span className="pt-label-md pt-tabular pc-progress__pct">{uploadProgress}%</span></div>
+              <div className="pc-progress__track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><span style={{ width: `${uploadProgress}%` }} /></div>
+            </div>
+            : <div className="pc-file">
+              {mediaType === 'image' ? <ImageIcon size={16} strokeWidth={1.5} aria-hidden="true" /> : <Film size={16} strokeWidth={1.5} aria-hidden="true" />}
+              <span className="pt-label-md pc-file__name">{videoFile.name}</span>
+              <span className="pt-label-sm pt-muted pt-tabular">{(videoFile.size / 1024 / 1024).toFixed(1)} MB</span>
+              <button type="button" className="pc-file__btn" onClick={openFileDialog}>Change</button>
+              <button type="button" className="pc-file__btn pc-file__btn--danger" onClick={() => { setVideoFile(null); setFileError('') }}>Remove</button>
+            </div>}
+        </div>}
+
+        {error && <div className="pt-alert" role="alert"><AlertTriangle size={20} strokeWidth={1.5} aria-hidden="true" /><span>{error}</span></div>}
+      </section>
+
+      <section className="pc-details" aria-label="Dish details and song picker">
+        <div className="pt-card pc-card">
+          <h2 className="pt-title-lg">Dish details</h2>
+          <div className="pc-row">
+            <input id="foodName" className="pt-input pc-row__name" type="text" placeholder="Dish name" aria-label="Dish name" value={name} onChange={event => setName(event.target.value)} required />
+            <label className="pc-price">
+              <span aria-hidden="true">₹</span>
+              <input id="foodPrice" className="pt-input pt-tabular" type="number" min="0" step="1" placeholder="Price" aria-label="Price in rupees" value={price} onChange={event => setPrice(event.target.value)} required />
+            </label>
+          </div>
+          <textarea id="foodDesc" className="pt-input" rows={2} placeholder="Describe the flavour, portion, and sides..." aria-label="Description" value={description} onChange={event => setDescription(event.target.value)} />
+          <CategoryChips value={category} onChange={setCategory} idPrefix="create-category" />
+        </div>
+
+        <div className="pt-card pc-card">
+          <div className="pc-card__head">
+            <h2 className="pt-title-lg">Music</h2>
+            {song ? <span className="pt-pill pt-pill--success">Selected · {song.clipDuration || 30}s clip</span> : <span className="pt-label-sm pt-muted">Optional</span>}
+          </div>
+          <SongPicker selectedSong={song} onSelect={setSong} onRemove={() => setSong(null)} videoDuration={mediaType === 'video' ? videoDuration : undefined} mediaUrl={videoURL || undefined} mediaType={mediaType} />
+        </div>
+
+        <button className="pt-btn pt-btn--primary pt-btn--lg pt-btn--block pc-publish" type="submit" disabled={isDisabled || isUploading}>
+          {isUploading ? `Uploading ${uploadProgress}%...` : 'Publish menu reel'}
+        </button>
+        {isDisabled && !isUploading && <p className="pt-label-sm pt-muted pc-missing">Add {missing.length > 1 ? `${missing.slice(0, -1).join(', ')} and ${missing[missing.length - 1]}` : missing[0]} to publish.</p>}
+      </section>
+    </form>
+  </div>
+}
+
+export default CreateFood

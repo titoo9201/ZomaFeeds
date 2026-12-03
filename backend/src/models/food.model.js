@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { songSchemaDefinition } = require('../utils/song');
 
 const foodSchema = new mongoose.Schema({
     name: {
@@ -41,18 +42,7 @@ const foodSchema = new mongoose.Schema({
         type: Boolean,
         default: true
     },
-    song: {
-        type: {
-            id: String,
-            title: String,
-            artist: String,
-            image: String,
-            url: String,
-            startTime: { type: Number, default: 0, min: 0 },
-            clipDuration: { type: Number, default: 30, min: 5, max: 30 }
-        },
-        default: undefined
-    },
+    song: songSchemaDefinition,
     likeCount: {
         type: Number,
         default: 0

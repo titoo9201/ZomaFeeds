@@ -30,10 +30,13 @@ const userSchema = new mongoose.Schema({
         type: { type: String, enum: ['Point'] },
         coordinates: { type: [Number] }
     },
+    // Human-readable name of the feed location ("Home · Indiranagar") for the "Delivering to" pill.
+    locationLabel: { type: String, trim: true },
     savedAddresses: [{
         label: { type: String, enum: ['Home', 'Girlfriend', 'Boyfriend', 'Friend', 'Relative', 'Other'], default: 'Home' },
         customLabel: { type: String, trim: true },
         houseNo: { type: String, trim: true },
+        landmark: { type: String, trim: true },
         street: { type: String, trim: true },
         city: { type: String, trim: true },
         state: { type: String, trim: true },

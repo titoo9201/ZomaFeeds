@@ -1,7 +1,68 @@
-.page-nav { position: fixed; z-index: 90; top: 18px; left: 22px; display: flex; gap: 8px; }
-.page-nav__btn { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 999px; border: 1px solid var(--color-border); background: color-mix(in srgb, var(--color-surface) 88%, transparent); color: var(--color-text); box-shadow: var(--shadow-sm); cursor: pointer; }
-.page-nav__btn:hover { border-color: var(--color-accent); color: var(--color-accent); }
+.page-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+.page-nav--bar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  /* Full-bleed on mobile even though it sits inside a padded page container */
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+  margin-right: calc(50% - 50vw);
+  padding: 12px 16px;
+  padding-top: max(12px, env(safe-area-inset-top));
+  background: color-mix(in srgb, var(--color-bg) 95%, transparent);
+  border-bottom: 1px solid var(--color-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.page-nav__btn {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-alt);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: border-color var(--transition-base);
+}
+:root[data-theme="dark"] .page-nav__btn { background: var(--color-surface); }
+.page-nav__btn:hover { border-color: var(--color-text); }
+.page-nav__title { flex: 1 1 auto; min-width: 0; display: grid; text-align: center; line-height: 1.25; }
+.page-nav__title strong { font-size: 1rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.page-nav__title span { font-size: .75rem; font-weight: 500; color: var(--color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.page-nav__spacer { flex: 1 1 auto; }
+.page-nav__actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 
-@media (max-width: 600px) {
-  .page-nav { top: 12px; left: 10px; }
+/* Desktop: the role top bar is already sticky, so the page header sits in the page flow. */
+@media (min-width: 960px) {
+  .page-nav--bar { position: static; width: auto; margin: 0; padding: 0 0 8px; background: transparent; border-bottom: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .app-shell--partner.app-shell--focus .page-nav--bar { position: sticky; top: 0; width: 100vw; margin-left: calc(50% - 50vw); margin-right: calc(50% - 50vw); padding: 12px 32px; background: color-mix(in srgb, var(--color-bg) 95%, transparent); border-bottom: 1px solid var(--color-border); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+}
+
+/* Glass buttons floating over video */
+.page-nav--overlay { position: fixed; z-index: 70; top: 0; left: 0; right: 0; padding: 16px; padding-top: max(16px, env(safe-area-inset-top)); pointer-events: none; }
+.page-nav--overlay > * { pointer-events: auto; }
+.page-nav--overlay .page-nav__btn {
+  border-color: rgba(250, 250, 250, .25);
+  background: rgba(15, 15, 16, .45);
+  color: #FAFAFA;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .4);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+.page-nav--overlay .page-nav__title strong { color: #FAFAFA; }
+@media (min-width: 960px) {
+  /* Desktop reels sit on the page background, so the header uses the normal button style. */
+  .page-nav--overlay { position: absolute; top: 69px; max-width: var(--container); margin: 0 auto; padding: 16px 32px; }
+  .page-nav--overlay .page-nav__btn { border-color: var(--color-border); background: var(--color-surface); color: var(--color-text); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .page-nav--overlay .page-nav__title strong { color: var(--color-text); }
 }

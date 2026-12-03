@@ -1,0 +1,63 @@
+/* G-13 — Comments | Reviews segmented tabs (reel comments sheet + partner dashboard panel) */
+.panel-tabs {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 12px 16px 0;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+}
+.panel-tabs button {
+  min-height: 36px;
+  border: 0;
+  border-radius: var(--radius-full);
+  padding: 0 12px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: .75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  letter-spacing: .1px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color var(--transition-base), color var(--transition-base);
+}
+.panel-tabs button:hover { color: var(--color-text); }
+.panel-tabs button.is-active { background: var(--zf-primary); color: #FFFFFF; }
+.panel-tabs button:focus-visible { outline: 2px solid var(--zf-primary); outline-offset: 2px; }
+
+/* G-14 — review list */
+.rv-list { display: flex; flex-direction: column; gap: 12px; }
+.rv-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--color-border); background: var(--color-surface-alt); }
+.rv-summary__score { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rv-summary__score strong { font-family: var(--font-display); font-size: 20px; line-height: 26px; letter-spacing: -.15px; font-weight: 600; color: var(--zf-warning-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rv-summary__score span { color: var(--color-text-secondary); font-size: 12px; line-height: 16px; letter-spacing: .1px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rv-summary__sort { flex: 0 0 auto; color: var(--color-text-secondary); font-size: 11px; line-height: 14px; letter-spacing: .2px; font-weight: 600; }
+
+.rv-items { display: flex; flex-direction: column; }
+.rv-item { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; }
+.rv-item + .rv-item { border-top: 1px solid var(--color-border); }
+.rv-item__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rv-item__who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rv-avatar { flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 1px solid var(--color-border); background: var(--color-surface-alt); }
+.rv-avatar--initials { display: grid; place-items: center; color: var(--color-text); font-size: 11px; line-height: 14px; letter-spacing: .2px; font-weight: 600; }
+.rv-item__name { min-width: 0; color: var(--color-text); font-size: 12px; line-height: 16px; letter-spacing: .1px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-item__date { flex: 0 0 auto; color: var(--color-text-secondary); font-size: 11px; line-height: 14px; letter-spacing: .2px; font-weight: 600; white-space: nowrap; }
+.rv-stars { display: inline-flex; color: var(--zf-warning-text); font-size: 12px; line-height: 1; letter-spacing: .1px; }
+.rv-item__text { margin: 0; color: var(--color-text); font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.rv-item__text--none { font-style: italic; color: var(--color-text-secondary); }
+
+/* Loading · Error (tap to retry) · Empty */
+.rv-state { width: 100%; margin: 0; padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-text-secondary); font: inherit; font-size: 14px; line-height: 20px; text-align: left; }
+.rv-state p { margin: 0; }
+.rv-state--loading { display: flex; align-items: center; gap: 10px; }
+.rv-spin { flex: 0 0 auto; color: var(--zf-primary); animation: rv-spin .8s linear infinite; }
+@keyframes rv-spin { to { transform: rotate(360deg); } }
+.rv-state--error { display: block; cursor: pointer; border-color: color-mix(in srgb, var(--zf-error) 40%, transparent); background: color-mix(in srgb, var(--zf-error) 15%, transparent); color: var(--zf-error-text); font-size: 12px; line-height: 16px; letter-spacing: .1px; font-weight: 600; }
+.rv-state--error:focus-visible { outline: 2px solid var(--zf-error-text); outline-offset: 2px; }
+.rv-state--empty { padding: 16px; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .rv-spin { animation: none; } }

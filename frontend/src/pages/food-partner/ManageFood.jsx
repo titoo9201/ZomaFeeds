@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { Trash2, AlertTriangle, Power } from 'lucide-react'
 import api from '../../config/api'
+import '../../styles/partner.css'
+import '../../styles/dashboard.css'
 import '../../styles/create-food.css'
 import '../../styles/manage-food.css'
-import '../../styles/dashboard.css'
 import LoadingState from '../../components/LoadingState'
-import PageNav from '../../components/PageNav'
+import { PartnerSubHeader } from '../../components/PartnerBottomNav'
 import SongPicker from '../../components/SongPicker'
+import CategoryChips from '../../components/partner/CategoryChips'
 
-const CATEGORIES = ['Starters', 'Main Course - Veg', 'Main Course - Non Veg', 'Breads / Indian Breads', 'Rice & Biryani', 'Fast Food / Quick Bites', 'Soups & Salads', 'Desserts / Sweets (Meetha)', 'Beverages / Drinks']
-
+// R-07 — manage a dish (Stitch r_07): availability card · edit details · danger zone.
 const ManageFood = () => {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -25,6 +27,7 @@ const ManageFood = () => {
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false)
   const [message, setMessage] = useState('')
 
   useEffect(() => {
@@ -65,69 +68,72 @@ const ManageFood = () => {
     } catch (requestError) {
       setMessage(requestError.response?.data?.message || 'Could not delete this item.')
       setIsDeleting(false)
+      setIsConfirmingDelete(false)
     }
   }
 
-  return <div className="create-food-page">
-    <PageNav homePath="/dashboard" />
-    <div className="create-food-card">
-      {isLoading ? <LoadingState label="Loading item..." /> : !food ? <p className="error-text" role="alert">{message}</p> : <>
-        <header className="create-food-header">
-          <h1 className="create-food-title">Manage item</h1>
-          <p className="create-food-subtitle">Update details, price, and availability for this reel.</p>
-        </header>
+  const availabilityChanged = food && isAvailable !== (food.isAvailable !== false)
 
-        <div className="manage-food-preview">{food.mediaType === 'image' ? <img src={food.video} alt={food.name} /> : <video ref={videoRef} src={food.video} muted controls onLoadedMetadata={() => setVideoDuration(videoRef.current?.duration || null)} />}</div>
-
-        <form className="create-food-form" onSubmit={save}>
-          <div className="field-group">
-            <label htmlFor="foodName">Name</label>
-            <input id="foodName" type="text" value={name} onChange={event => setName(event.target.value)} required />
-          </div>
-
-          <div className="field-group">
-            <label htmlFor="foodDesc">Description</label>
-            <textarea id="foodDesc" rows={4} value={description} onChange={event => setDescription(event.target.value)} />
-          </div>
-
-          <div className="field-group">
-            <label htmlFor="foodPrice">Price (₹)</label>
-            <input id="foodPrice" type="number" min="0" step="1" value={price} onChange={event => setPrice(event.target.value)} required />
-          </div>
-
-          <div className="field-group">
-            <label>Song</label>
-            <SongPicker selectedSong={song} onSelect={setSong} onRemove={() => setSong(null)} videoDuration={videoDuration} />
-          </div>
-
-          <div className="field-group">
-            <label htmlFor="foodCategory">Category</label>
-            <select id="foodCategory" value={category} onChange={event => setCategory(event.target.value)} required>
-              {CATEGORIES.map(item => <option key={item}>{item}</option>)}
-            </select>
-          </div>
-
-          <div className="availability-toggle">
-            <div className="availability-toggle-label">
-              <strong>{isAvailable ? 'Currently available' : 'Currently not available'}</strong>
-              <span>{isAvailable ? 'Customers can order this item' : 'Hidden from ordering until you turn it back on'}</span>
+  return <div className="pc-page">
+    <PartnerSubHeader title="Manage dish" />
+    <main className="pmf-layout">
+      {isLoading ? <LoadingState label="Loading item..." /> : !food ? <div className="pt-alert" role="alert"><AlertTriangle size={20} strokeWidth={1.5} aria-hidden="true" />{message}</div> : <>
+        <section className={`pt-card pmf-availability ${isAvailable ? 'is-on' : 'is-off'}`} aria-label="Availability">
+          <div className="pmf-availability__info">
+            {food.mediaType === 'image'
+              ? <img className="pmf-thumb" src={food.video} alt="" />
+              : <video ref={videoRef} className="pmf-thumb" src={food.video} muted playsInline preload="metadata" onLoadedMetadata={() => setVideoDuration(videoRef.current?.duration || null)} />}
+            <div className="pmf-availability__text">
+              <h2 className="pt-title-lg">{food.name}</h2>
+              <span className="pt-label-md pmf-availability__status">{isAvailable ? 'Currently available on menu' : 'Currently not available'}</span>
+              <span className="pt-label-sm pt-muted">{availabilityChanged ? 'Save changes to apply' : isAvailable ? 'Customers can order this item' : 'Hidden from ordering until you turn it back on'}</span>
             </div>
+          </div>
+          <div className="pd-switch pmf-switch">
+            <Power size={16} strokeWidth={1.5} aria-hidden="true" />
+            <span className="pt-label-md">{isAvailable ? 'Available' : 'Unavailable'}</span>
             <button type="button" className={`open-switch ${isAvailable ? 'is-on' : ''}`} onClick={() => setIsAvailable(current => !current)} role="switch" aria-checked={isAvailable} aria-label="Toggle item availability" />
           </div>
+        </section>
 
-          {message && <p className="error-text" role="alert">{message}</p>}
-
-          <div className="form-actions">
-            <button className="btn-primary" type="submit" disabled={isSaving}>{isSaving ? 'Saving...' : 'Save changes'}</button>
+        <form className="pt-card pc-card" onSubmit={save} aria-label="Edit details">
+          <h2 className="pt-title-md">Edit details</h2>
+          <div className="pc-row">
+            <input id="foodName" className="pt-input" type="text" value={name} onChange={event => setName(event.target.value)} placeholder="Dish name" aria-label="Dish name" required />
+            <label className="pc-price">
+              <span aria-hidden="true">₹</span>
+              <input id="foodPrice" className="pt-input pt-tabular" type="number" min="0" step="1" value={price} onChange={event => setPrice(event.target.value)} aria-label="Price in rupees" required />
+            </label>
           </div>
-
-          <div className="danger-zone">
-            <span className="small-note">Removing this item deletes it permanently, along with its likes and saves.</span>
-            <button type="button" className="btn-danger" onClick={remove} disabled={isDeleting}>{isDeleting ? 'Deleting...' : 'Delete item'}</button>
+          <textarea id="foodDesc" className="pt-input" rows={3} value={description} onChange={event => setDescription(event.target.value)} placeholder="Describe the flavour, portion, and sides..." aria-label="Description" />
+          <CategoryChips value={category} onChange={setCategory} idPrefix="manage-category" />
+          <div className="pt-field">
+            <div className="pc-card__head">
+              <span className="pt-field__label">Song</span>
+              {song ? <span className="pt-pill pt-pill--success">Selected · {song.clipDuration || 30}s clip</span> : <span className="pt-label-sm pt-muted">Optional</span>}
+            </div>
+            <SongPicker selectedSong={song} onSelect={setSong} onRemove={() => setSong(null)} videoDuration={food.mediaType === 'image' ? undefined : videoDuration} mediaUrl={food.video} mediaType={food.mediaType === 'image' ? 'image' : 'video'} />
+          </div>
+          {message && <div className="pt-alert" role="alert"><AlertTriangle size={20} strokeWidth={1.5} aria-hidden="true" />{message}</div>}
+          <div className="pmf-actions">
+            <button className="pt-btn pt-btn--primary pt-btn--lg" type="submit" disabled={isSaving || !name.trim() || !category}>{isSaving ? 'Saving...' : 'Save changes'}</button>
           </div>
         </form>
+
+        <section className="pt-card pmf-danger" aria-label="Danger zone">
+          <div className="pmf-danger__copy">
+            <h2 className="pt-title-md">Delete danger zone</h2>
+            <p>{isConfirmingDelete ? 'Delete this dish permanently? Its reel, likes and saves are removed and this cannot be undone.' : 'Removing this item deletes it permanently, along with its likes and saves.'}</p>
+          </div>
+          {isConfirmingDelete
+            ? <div className="pmf-danger__actions">
+              <button type="button" className="pt-btn pt-btn--soft" onClick={() => setIsConfirmingDelete(false)} disabled={isDeleting}>Cancel</button>
+              <button type="button" className="pt-btn pt-btn--danger" onClick={remove} disabled={isDeleting}><Trash2 size={16} strokeWidth={1.5} aria-hidden="true" />{isDeleting ? 'Deleting...' : 'Yes, delete'}</button>
+            </div>
+            : <button type="button" className="pt-btn pt-btn--danger pmf-danger__btn" onClick={() => setIsConfirmingDelete(true)}>Delete item</button>}
+        </section>
       </>}
-    </div>
+    </main>
   </div>
 }
 

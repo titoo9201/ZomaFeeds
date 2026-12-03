@@ -1,0 +1,38 @@
+/* AddressLocation (Stitch C-12): map frame extras, "Use my location" float, Maps-link row */
+.al-map .pin-confirm-map { height: 208px; }
+.al-locate {
+  position: absolute; z-index: 500; right: 12px; bottom: 12px;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 12px;
+  border: 1px solid var(--color-border); border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-surface) 95%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-sm);
+  color: var(--zf-primary); font: inherit; font-size: .75rem; line-height: 16px; font-weight: 600; letter-spacing: .1px; cursor: pointer;
+}
+:root[data-theme="dark"] .al-locate { color: #FAFAFA; }
+.al-locate:hover:not(:disabled) { border-color: currentColor; }
+
+.al-empty { height: 208px; display: grid; place-items: center; }
+.al-empty__copy { display: grid; justify-items: center; gap: 8px; max-width: 260px; padding: 0 16px 40px; text-align: center; }
+.al-empty__copy p { margin: 0; color: var(--color-text-secondary); font-size: .75rem; line-height: 16px; font-weight: 600; }
+.al-empty__pin { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--color-surface); border: 1px solid var(--color-border); color: var(--zf-primary); }
+:root[data-theme="dark"] .al-empty__pin { background: var(--color-surface-alt); color: #FAFAFA; }
+
+.al-link { display: grid; gap: 6px; }
+.al-link__row { display: flex; align-items: center; gap: 8px; }
+.al-link__field {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px;
+  border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-alt); color: var(--color-text-secondary); cursor: text;
+}
+:root[data-theme="dark"] .al-link__field { background: var(--color-surface); }
+.al-link__field svg { flex: 0 0 auto; }
+.al-link__field:focus-within { border-color: var(--zf-primary); }
+.al-link__field input { flex: 1 1 auto; min-width: 0; width: 100%; padding: 0; border: 0; outline: none; background: transparent; color: var(--color-text); font: inherit; font-size: .875rem; line-height: 20px; }
+.al-link__field input::placeholder { color: var(--color-text-secondary); }
+.al-link__btn {
+  flex: 0 0 auto; min-height: 44px; padding: 0 16px; border: 1px solid var(--color-border); border-radius: var(--radius-full);
+  background: var(--color-surface-alt); color: var(--color-text); font: inherit; font-size: .75rem; line-height: 16px; font-weight: 600; letter-spacing: .1px; cursor: pointer;
+}
+:root[data-theme="dark"] .al-link__btn { background: var(--color-surface); }
+.al-link__btn:hover:not(:disabled) { border-color: var(--color-text); }
+.al-link__btn:disabled { opacity: 1; color: var(--color-text-secondary); }

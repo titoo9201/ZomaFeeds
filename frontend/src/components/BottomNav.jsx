@@ -1,56 +1,133 @@
 import { useEffect, useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { House, Clapperboard, Bookmark, ShoppingBag, Activity, User, Search, MapPin, ChevronDown, Bell } from 'lucide-react'
 import '../styles/bottom-nav.css'
-import { getCartItemCount, getActiveOrderId, CART_EVENT } from '../config/cart'
+import { useUnreadNotifications } from '../config/notifications'
+import ThemeToggle from './ThemeToggle'
+import BrandMark from './BrandMark'
+import { useSession } from './SessionContext'
+import { getCartItemCount, getActiveOrderId, clearActiveOrderId, CART_EVENT } from '../config/cart'
+import { refreshNotificationBadge } from '../config/notifications'
+import { useSocketEvent } from '../config/live'
 import { REELS_REFRESH_EVENT } from '../config/reelsRefresh'
 
-const HomeIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 10v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V10" /></svg>
-const ReelIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2" /><path d="m9 3 2 4m4-4 2 4M9 11l6 3-6 3z" /></svg>
-const SaveIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-3-6 3z" /></svg>
-const ProfileIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5" /><path d="M5 21a7 7 0 0 1 14 0" /></svg>
-const CartIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="20" r="1.3" /><circle cx="17" cy="20" r="1.3" /><path d="M3 4h2l2 11h10l2-8H6" /></svg>
-const TrackIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-7 4 14 2-7h6" /></svg>
-
-const baseItems = [
-  { to: '/home', label: 'Home', Icon: HomeIcon, end: true },
-  { to: '/reels', label: 'Reels', Icon: ReelIcon },
-  { to: '/saved', label: 'Saved', Icon: SaveIcon },
-  { to: '/user-profile', label: 'Profile', Icon: ProfileIcon },
-]
-
-const BottomNav = () => {
+// Cart count + in-progress order, shared by both bars. The 4th mobile slot is "Track" while an
+// order is in progress, otherwise "Cart" (always shown, badge when it has items).
+const useCartState = () => {
   const [cartCount, setCartCount] = useState(getCartItemCount)
   const [activeOrderId, setActiveOrderId] = useState(getActiveOrderId)
-  const location = useLocation()
-
   useEffect(() => {
     const sync = () => { setCartCount(getCartItemCount()); setActiveOrderId(getActiveOrderId()) }
     window.addEventListener(CART_EVENT, sync)
     window.addEventListener('storage', sync)
     return () => { window.removeEventListener(CART_EVENT, sync); window.removeEventListener('storage', sync) }
   }, [])
+  // Live: an order finishing while the customer is elsewhere removes the Track tab; any order
+  // change can bring a notification (e.g. "picked up"), so the bell badge is refreshed too.
+  useSocketEvent('order:changed', change => {
+    if (['delivered', 'cancelled'].includes(change?.status) && change.orderId === getActiveOrderId()) clearActiveOrderId()
+    refreshNotificationBadge()
+  })
+  useSocketEvent('notification:new', () => refreshNotificationBadge())
+  return { cartCount, activeOrderId }
+}
 
-  // An in-progress order being tracked takes priority over the shopping cart in the nav slot —
-  // once an order is placed the cart itself is already cleared, so these never overlap anyway.
-  const items = activeOrderId
-    ? [...baseItems.slice(0, 3), { to: `/payment/${activeOrderId}`, label: 'Track', Icon: TrackIcon }, baseItems[3]]
-    : cartCount > 0
-      ? [...baseItems.slice(0, 3), { to: '/cart', label: 'Cart', Icon: CartIcon, badge: cartCount }, baseItems[3]]
-      : baseItems
+const useReelsTap = () => {
+  const location = useLocation()
+  return to => to === '/reels' && location.pathname === '/reels'
+    ? () => window.dispatchEvent(new Event(REELS_REFRESH_EVENT))
+    : undefined
+}
 
-  return <nav className="bottom-nav" aria-label="Primary navigation">
-    <div className="bottom-nav__inner">
+// "Delivering to …" pill — opens the location picker on Home.
+export const LocationPill = ({ className = '' }) => {
+  const session = useSession()
+  const label = session?.account?.locationLabel
+  return <Link to="/home?location=1" className={`location-pill ${className}`.trim()} aria-label={label ? `Delivering to ${label}. Change location` : 'Set your delivery location'}>
+    <MapPin size={16} strokeWidth={1.75} aria-hidden="true" />
+    <span className="location-pill__text">{label || 'Set location'}</span>
+    <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+  </Link>
+}
+
+export const NotificationBell = ({ className = '' }) => {
+  const count = useUnreadNotifications()
+  return <Link to="/user-profile#notifications" className={`icon-circle notification-bell ${className}`.trim()} aria-label={count ? `${count} unread notifications` : 'Notifications'}>
+    <Bell size={20} strokeWidth={1.5} aria-hidden="true" />
+    {count > 0 && <span className="notification-bell__badge tabular">{count > 9 ? '9+' : count}</span>}
+  </Link>
+}
+
+// Desktop search: submits to Home (`/home?q=`), which owns the filtering.
+const TopBarSearch = () => {
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const location = useLocation()
+  const [value, setValue] = useState(location.pathname === '/home' ? params.get('q') || '' : '')
+  useEffect(() => { if (location.pathname === '/home') setValue(params.get('q') || '') }, [location.pathname, params])
+  const submit = event => {
+    event.preventDefault()
+    navigate(value.trim() ? `/home?q=${encodeURIComponent(value.trim())}` : '/home')
+  }
+  return <form className="topbar-search" role="search" onSubmit={submit}>
+    <Search size={16} strokeWidth={1.75} aria-hidden="true" />
+    <input value={value} onChange={event => { setValue(event.target.value); if (location.pathname === '/home') navigate(event.target.value ? `/home?q=${encodeURIComponent(event.target.value)}` : '/home', { replace: true }) }} placeholder="Search dishes, reels, or kitchens..." aria-label="Search dishes, reels, or kitchens" />
+  </form>
+}
+
+export const CustomerTopBar = () => {
+  const { cartCount, activeOrderId } = useCartState()
+  const reelsTap = useReelsTap()
+  const pills = [
+    { to: '/home', label: 'Home', Icon: House, end: true },
+    { to: '/reels', label: 'Reels', Icon: Clapperboard },
+    { to: '/saved', label: 'Saved', Icon: Bookmark },
+    activeOrderId
+      ? { to: `/payment/${activeOrderId}`, label: 'Track', Icon: Activity }
+      : { to: '/cart', label: cartCount ? `Cart (${cartCount})` : 'Cart', Icon: ShoppingBag }
+  ]
+  return <header className="app-topbar app-topbar--customer">
+    <div className="app-topbar__inner app-topbar__inner--wide">
+      <div className="app-topbar__left">
+        <Link to="/home" className="app-topbar__brand" aria-label="ZomaFeeds home"><BrandMark /></Link>
+        <LocationPill />
+      </div>
+      <TopBarSearch />
+      <nav className="app-topbar__nav" aria-label="Primary navigation">
+        {pills.map(item => {
+          const IconComponent = item.Icon
+          return <NavLink key={item.to} to={item.to} end={item.end} onClick={reelsTap(item.to)} className={({ isActive }) => `nav-pill ${isActive ? 'is-active' : ''}`}>
+            <IconComponent size={16} strokeWidth={1.5} aria-hidden="true" /><span>{item.label}</span>
+          </NavLink>
+        })}
+        <NotificationBell />
+        <NavLink to="/user-profile" className={({ isActive }) => `icon-circle ${isActive ? 'is-active' : ''}`} aria-label="Profile"><User size={20} strokeWidth={1.5} aria-hidden="true" /></NavLink>
+        <ThemeToggle />
+      </nav>
+    </div>
+  </header>
+}
+
+const BottomNav = () => {
+  const { cartCount, activeOrderId } = useCartState()
+  const reelsTap = useReelsTap()
+  const location = useLocation()
+  const isOverVideo = location.pathname === '/reels' || location.pathname === '/saved'
+  const items = [
+    { to: '/home', label: 'Home', Icon: House, end: true },
+    { to: '/saved', label: 'Saved', Icon: Bookmark },
+    { to: '/reels', label: 'Reels', Icon: Clapperboard },
+    activeOrderId ? { to: `/payment/${activeOrderId}`, label: 'Track', Icon: Activity } : { to: '/cart', label: 'Cart', Icon: ShoppingBag, badge: cartCount },
+    { to: '/user-profile', label: 'Profile', Icon: User }
+  ]
+  return <nav className={`bottom-nav ${isOverVideo ? 'bottom-nav--video' : ''}`} aria-label="Primary navigation">
+    <div className="bottom-nav__inner" style={{ gridTemplateColumns: `repeat(${items.length}, 1fr)` }}>
       {items.map(item => {
         const IconComponent = item.Icon
-        // Tapping Reels while already on it doesn't navigate anywhere — refresh the feed and
-        // jump back to the top instead, matching Instagram's "tap the active tab" behavior.
-        const onClick = item.to === '/reels' && location.pathname === '/reels'
-          ? () => window.dispatchEvent(new Event(REELS_REFRESH_EVENT))
-          : undefined
-        return <NavLink key={item.label} to={item.to} end={item.end} onClick={onClick} className={({ isActive }) => `bottom-nav__item ${isActive ? 'is-active' : ''}`}>
+        return <NavLink key={item.label} to={item.to} end={item.end} onClick={reelsTap(item.to)} className={({ isActive }) => `bottom-nav__item ${isActive ? 'is-active' : ''}`}>
           <span className="bottom-nav__icon">
-            <IconComponent />
-            {item.badge > 0 && <span className="bottom-nav__badge">{item.badge}</span>}
+            <IconComponent size={20} strokeWidth={1.5} aria-hidden="true" />
+            {item.badge > 0 && <span className="bottom-nav__badge tabular">{item.badge}</span>}
           </span>
           <span className="bottom-nav__label">{item.label}</span>
         </NavLink>

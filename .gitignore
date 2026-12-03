@@ -1,2 +1,11 @@
 .env
 node_modules
+
+# Local design references and planning docs (not part of the app)
+stitch_zomafeeds_video_food_delivery/
+docs/
+PROJECT_UI_DETAILS.md
+
+# Local sample videos and scratch files
+vdeos/
+testcase

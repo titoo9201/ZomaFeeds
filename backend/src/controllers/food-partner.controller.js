@@ -9,6 +9,9 @@ const storageService = require('../services/storage.service');
 const mapService = require('../services/map.service');
 const { v4: uuid } = require('uuid');
 const { isAcceptableRegistrationEmail } = require('../utils/emailValidation');
+const { isOpenNow, isWithinHours, withEffectiveOpenStatus } = require('../utils/openingHours');
+const { withEta } = require('../utils/eta');
+const { parseCuisines } = require('../config/cuisines');
 
 async function getPartnerStats(foodPartnerId) {
     const foodItems = await foodModel.find({ foodPartner: foodPartnerId }).select('_id');
@@ -45,6 +48,14 @@ async function enrichFoodItems(foodItems) {
     });
 }
 
+// Straight-line distance from the customer's feed location to the restaurant (km, 2 dp).
+function withDistance(partner, userCoordinates) {
+    const coords = partner?.location?.coordinates;
+    if (!Array.isArray(userCoordinates) || userCoordinates.length !== 2 || !Array.isArray(coords) || coords.length !== 2) return partner;
+    const meters = mapService.distanceMeters({ lat: userCoordinates[1], lng: userCoordinates[0] }, { lat: coords[1], lng: coords[0] });
+    return Number.isFinite(meters) ? { ...partner, distanceKm: Number((meters / 1000).toFixed(2)) } : partner;
+}
+
 async function getFoodPartnerById(req, res) {
 
     const foodPartnerId = req.params.id;
@@ -60,7 +71,7 @@ async function getFoodPartnerById(req, res) {
     res.status(200).json({
         message: "Food partner retrieved successfully",
         foodPartner: {
-            ...foodPartner.toObject(),
+            ...withEta(withDistance(withEffectiveOpenStatus(foodPartner.toObject()), req.user?.location?.coordinates)),
             foodItems: await enrichFoodItems(foodItemsByFoodPartner)
             , ...stats
         }
@@ -100,7 +111,7 @@ async function listFoodPartners(req, res) {
             if (stats) { reviewTotal += stats.total; reviewCount += stats.count; }
         });
         return {
-            ...partner,
+            ...withEta({ ...withEffectiveOpenStatus(partner), distanceKm: distanceMap?.get(String(partner._id)) }),
             totalMeals: foodIds.length,
             customersServed,
             reviewCount,
@@ -112,10 +123,14 @@ async function listFoodPartners(req, res) {
     res.json({ foodPartners, hasUserLocation: Boolean(distanceMap) });
 }
 
+// The partner's own view keeps `isOpen` as their manual switch, plus whether customers can
+// actually order right now (switch on AND inside opening hours).
+const ownerOpenStatus = partner => ({ isOpenNow: isOpenNow(partner), isWithinHours: isWithinHours(partner.openingTime, partner.closingTime) });
+
 async function getMyProfile(req, res) {
     const foodItems = await foodModel.find({ foodPartner: req.foodPartner._id });
     const stats = await getPartnerStats(req.foodPartner._id);
-    res.json({ foodPartner: { ...req.foodPartner.toObject(), password: undefined, foodItems: await enrichFoodItems(foodItems), ...stats } });
+    res.json({ foodPartner: { ...req.foodPartner.toObject(), password: undefined, ...ownerOpenStatus(req.foodPartner), foodItems: await enrichFoodItems(foodItems), ...stats } });
 }
 
 async function updateHours(req, res) {
@@ -124,13 +139,13 @@ async function updateHours(req, res) {
         const partner = await foodPartnerModel.findById(req.foodPartner._id);
         if (!partner) return res.status(404).json({ message: 'Food partner account not found' });
 
-        const wasClosed = partner.isOpen === false;
+        const wasClosed = !isOpenNow(partner);
         if (isOpen !== undefined) partner.isOpen = Boolean(isOpen);
         if (openingTime !== undefined) partner.openingTime = openingTime;
         if (closingTime !== undefined) partner.closingTime = closingTime;
         await partner.save({ validateModifiedOnly: true });
 
-        if (wasClosed && partner.isOpen) {
+        if (wasClosed && isOpenNow(partner)) {
             const pending = await notifyRequestModel.find({ foodPartner: partner._id, fulfilled: false });
             if (pending.length) {
                 await notificationModel.insertMany(pending.map(request => ({ user: request.user, message: `${partner.name} is now open! Place your order.` })));
@@ -138,7 +153,7 @@ async function updateHours(req, res) {
             }
         }
 
-        res.json({ foodPartner: { ...partner.toObject(), password: undefined } });
+        res.json({ foodPartner: { ...partner.toObject(), password: undefined, ...ownerOpenStatus(partner) } });
     } catch (error) {
         console.error('[updateHours] failed:', error);
         res.status(500).json({ message: error.message || 'Could not update restaurant hours' });
@@ -171,6 +186,13 @@ async function updateProfile(req, res) {
             partner.address = addressText?.trim() || `Pinned location (${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)})`;
         }
         if (restaurantType) partner.restaurantType = restaurantType;
+        const cuisines = parseCuisines(req.body.cuisines);
+        if (cuisines !== undefined) partner.cuisines = cuisines;
+        if (req.body.prepTimeMinutes !== undefined && req.body.prepTimeMinutes !== '') {
+            const prep = Number(req.body.prepTimeMinutes);
+            if (!Number.isFinite(prep) || prep < 5 || prep > 120) return res.status(400).json({ message: 'Preparation time must be between 5 and 120 minutes' });
+            partner.prepTimeMinutes = Math.round(prep);
+        }
         if (packagingCharge !== undefined) {
             const charge = Number(packagingCharge);
             if (!Number.isFinite(charge) || charge < 0) return res.status(400).json({ message: 'Packaging charge must be a non-negative number' });
@@ -186,7 +208,7 @@ async function updateProfile(req, res) {
         await partner.save({ validateModifiedOnly: true });
         // Free up the old picture's cloud storage only after the new one is safely saved.
         if (req.file && oldProfilePictureFileId) await storageService.deleteFile(oldProfilePictureFileId);
-        res.json({ foodPartner: { ...partner.toObject(), password: undefined } });
+        res.json({ foodPartner: { ...partner.toObject(), password: undefined, ...ownerOpenStatus(partner) } });
     } catch (error) {
         console.error('[updateProfile] failed:', error);
         res.status(500).json({ message: error.message || 'Could not update your profile' });
@@ -194,9 +216,9 @@ async function updateProfile(req, res) {
 }
 
 async function notifyMe(req, res) {
-    const foodPartner = await foodPartnerModel.findById(req.params.id).select('isOpen');
+    const foodPartner = await foodPartnerModel.findById(req.params.id).select('isOpen openingTime closingTime');
     if (!foodPartner) return res.status(404).json({ message: 'Food partner not found' });
-    if (foodPartner.isOpen) return res.status(400).json({ message: 'This restaurant is already open' });
+    if (isOpenNow(foodPartner)) return res.status(400).json({ message: 'This restaurant is already open' });
     await notifyRequestModel.findOneAndUpdate({ user: req.user._id, foodPartner: req.params.id }, { fulfilled: false }, { upsert: true, setDefaultsOnInsert: true });
     res.json({ message: "We'll notify you when this restaurant opens." });
 }

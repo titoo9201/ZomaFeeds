@@ -1,0 +1,35 @@
+/* Rider "Map" tab (/rider/map) — built in the Stitch rd_04 navigate language. Prefix .rm- */
+.rm-page { width: 100%; max-width: 1440px; margin: 0 auto; }
+.rm-layout { position: relative; height: calc(100dvh - 134px - env(safe-area-inset-bottom, 0px)); min-height: 420px; }
+.rm-map { position: absolute; inset: 0; z-index: 0; background: var(--color-surface-alt); }
+.rm-map > .loading-state { height: 100%; }
+.rm-map__leaflet { width: 100%; height: 100%; }
+.rm-recenter { position: absolute; top: 12px; right: 12px; z-index: 500; }
+.rm-card { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 500; display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: var(--radius-lg); background: var(--color-surface); border: 1px solid var(--color-border); box-shadow: 0 25px 50px -12px rgba(0, 0, 0, .25); }
+.rm-card__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rm-card .rx-leg { min-height: 36px; padding: 0 14px; border-color: var(--color-border); background: var(--color-surface-alt); color: var(--color-text); }
+.rm-card .rx-leg.is-active { background: var(--zf-primary); border-color: var(--zf-primary); color: #FFFFFF; }
+
+.rm-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 32px 16px 112px; padding: 28px 20px; border-radius: var(--radius-lg); background: var(--color-surface); border: 1px solid var(--color-border); text-align: center; }
+.rm-empty--error { border-color: var(--zf-error); }
+.rm-empty__icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--color-surface-alt); color: var(--color-text-secondary); }
+.rm-empty--error .rm-empty__icon { color: var(--zf-error-text); background: var(--zf-error-tint); }
+.rm-empty__title { margin: 0; font-family: var(--font-display); font-size: 24px; line-height: 30px; letter-spacing: -.25px; font-weight: 700; }
+.rm-empty__text { margin: 0; max-width: 420px; color: var(--color-text-secondary); font-size: 14px; line-height: 20px; }
+.rm-empty__cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; max-width: 360px; min-height: 52px; margin-top: 4px; padding: 0 20px; border: 0; border-radius: var(--radius-full); color: #FFFFFF; font: inherit; font-size: 14px; line-height: 20px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.rm-empty__cta:hover { color: #FFFFFF; }
+.rm-empty__cta--success { background: var(--zf-success); }
+.rm-empty__cta--error { background: var(--zf-error); }
+
+@media (min-width: 960px) {
+  .rm-page { padding: 32px 32px 48px; }
+  .rm-layout { height: auto; min-height: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 32px; align-items: start; }
+  .rm-map { position: relative; inset: auto; grid-column: span 7; height: 640px; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--color-border); }
+  .rm-card { position: static; grid-column: span 5; gap: 20px; padding: 24px; box-shadow: none; }
+  .rm-card .rx-leg { min-height: 44px; padding: 0 16px; background: var(--color-surface); font-size: 12px; line-height: 16px; letter-spacing: .1px; }
+  .rm-card .rr-eta { color: var(--color-text); }
+  .rm-empty { margin: 0 auto; max-width: 640px; padding: 40px 32px; }
+  .rm-empty__title { font-size: 36px; line-height: 42px; letter-spacing: -.5px; }
+  .rm-empty__text { font-size: 16px; line-height: 24px; }
+  .rm-empty__cta { min-height: 60px; font-size: 16px; }
+}

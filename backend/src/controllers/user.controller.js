@@ -3,7 +3,7 @@ const mapService = require('../services/map.service');
 
 async function updateUserLocation(req, res) {
     try {
-        const { lat, lng, address } = req.body;
+        const { lat, lng, address, label } = req.body;
 
         let coordinates;
         if (typeof lat === 'number' && typeof lng === 'number') {
@@ -18,7 +18,7 @@ async function updateUserLocation(req, res) {
 
         const user = await userModel.findByIdAndUpdate(
             req.user._id,
-            { location: { type: 'Point', coordinates } },
+            { location: { type: 'Point', coordinates }, ...(typeof label === 'string' && label.trim() ? { locationLabel: label.trim().slice(0, 80) } : {}) },
             { new: true }
         ).select('-password');
 
@@ -44,7 +44,7 @@ function resolveDisplayAddress(address, lat, lng) {
 
 async function addSavedAddress(req, res) {
     try {
-        const { label, customLabel, address: addressText, lat, lng } = req.body;
+        const { label, customLabel, address: addressText, lat, lng, houseNo, landmark } = req.body;
         if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) return res.status(400).json({ message: 'A location is required — use GPS or paste a Google Maps link' });
         const resolvedLabel = ADDRESS_LABELS.includes(label) ? label : 'Home';
         const address = resolveDisplayAddress(addressText, Number(lat), Number(lng));
@@ -55,7 +55,9 @@ async function addSavedAddress(req, res) {
             customLabel: resolvedLabel === 'Other' ? customLabel?.trim() : undefined,
             address,
             lat: Number(lat),
-            lng: Number(lng)
+            lng: Number(lng),
+            houseNo: houseNo?.trim() || undefined,
+            landmark: landmark?.trim() || undefined
         });
         await user.save();
         res.status(201).json({ addresses: user.savedAddresses });
@@ -67,7 +69,7 @@ async function addSavedAddress(req, res) {
 
 async function updateSavedAddress(req, res) {
     try {
-        const { label, customLabel, address: addressText, lat, lng } = req.body;
+        const { label, customLabel, address: addressText, lat, lng, houseNo, landmark } = req.body;
         if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) return res.status(400).json({ message: 'A location is required — use GPS or paste a Google Maps link' });
         const resolvedLabel = ADDRESS_LABELS.includes(label) ? label : 'Home';
         const address = resolveDisplayAddress(addressText, Number(lat), Number(lng));
@@ -81,6 +83,8 @@ async function updateSavedAddress(req, res) {
         saved.address = address;
         saved.lat = Number(lat);
         saved.lng = Number(lng);
+        if (houseNo !== undefined) saved.houseNo = houseNo?.trim() || undefined;
+        if (landmark !== undefined) saved.landmark = landmark?.trim() || undefined;
 
         await user.save();
         res.json({ addresses: user.savedAddresses });

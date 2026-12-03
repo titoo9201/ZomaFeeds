@@ -1,12 +1,25 @@
-@import './theme.css';
+/* PinConfirmMap — Stitch C-12 map: Map/Satellite segmented control, red ring pin, optional hint bubble */
+.pin-confirm-map-wrap { position: relative; display: grid; gap: 8px; }
+.pin-confirm-map-frame { position: relative; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--color-border); background: var(--color-surface-alt); isolation: isolate; }
+:root[data-theme="dark"] .pin-confirm-map-frame { background: var(--color-surface); }
+.pin-confirm-map { width: 100%; height: 240px; z-index: 0; background: transparent; }
 
-.pin-confirm-map-wrap { display: grid; gap: 6px; margin-top: 8px; }
-.pin-confirm-map { width: 100%; height: 260px; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--color-border); z-index: 0; }
-
-.pin-confirm-layer-toggle { display: inline-flex; gap: 4px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 999px; padding: 3px; width: fit-content; }
-.pin-confirm-layer-toggle button { border: 0; background: transparent; border-radius: 999px; padding: 5px 14px; font: inherit; font-size: .8rem; font-weight: 600; color: var(--color-text-secondary); cursor: pointer; }
-.pin-confirm-layer-toggle button.is-active { background: var(--color-accent); color: #fff; }
+.pin-confirm-layer-toggle {
+  position: absolute; z-index: 500; top: 12px; left: 12px;
+  display: inline-flex; align-items: center; width: fit-content; padding: 4px;
+  border: 1px solid var(--color-border); border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-surface) 95%, transparent);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+.pin-confirm-layer-toggle button { display: inline-flex; align-items: center; min-height: 36px; border: 0; background: transparent; border-radius: var(--radius-full); padding: 6px 12px; font: inherit; font-size: .6875rem; line-height: 14px; font-weight: 600; letter-spacing: .2px; color: var(--color-text); cursor: pointer; }
+.pin-confirm-layer-toggle button.is-active { background: var(--zf-primary); color: #FFFFFF; }
 
 .pin-confirm-marker-wrap { background: transparent; border: none; }
-.pin-confirm-marker { display: block; font-size: 32px; line-height: 1; cursor: grab; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .4)); }
+.pin-confirm-marker-group { position: relative; display: block; width: 40px; height: 40px; }
+.pin-confirm-marker { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--zf-primary); border: 2px solid #FFFFFF; color: #FFFFFF; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, .3), 0 4px 6px -4px rgba(0, 0, 0, .3); cursor: grab; }
 .pin-confirm-marker:active { cursor: grabbing; }
+.pin-confirm-hint { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); padding: 4px 12px; border-radius: var(--radius-full); background: #000000; color: #FAFAFA; font-family: var(--font-stack); font-size: .6875rem; line-height: 14px; font-weight: 600; letter-spacing: .2px; white-space: nowrap; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, .2); pointer-events: none; }
+.pin-confirm-map .leaflet-bar { border: 1px solid var(--color-border); border-radius: var(--radius-sm); overflow: hidden; box-shadow: var(--shadow-sm); }
+.pin-confirm-map .leaflet-bar a { background: var(--color-surface); color: var(--color-text); border-bottom-color: var(--color-border); }
+.pin-confirm-map .leaflet-bar a:hover { background: var(--color-surface-alt); }

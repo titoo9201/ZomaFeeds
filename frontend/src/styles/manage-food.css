@@ -1,23 +1,35 @@
-@import './theme.css';
+/* R-07 manage dish — Stitch r_07 (prefix .pmf-; form pieces reuse .pc- from create-food.css). */
+.pmf-layout { max-width: 768px; margin: 0 auto; padding: 24px 16px 64px; display: flex; flex-direction: column; gap: 24px; }
 
-.field-group input[type="number"] {
-  appearance: none;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-alt);
-  padding: 10px 12px;
-  font: inherit;
-  border-radius: var(--radius-sm);
-  outline: none;
-  color: var(--color-text);
+.pmf-availability { display: flex; flex-direction: column; gap: 16px; }
+.pmf-availability__info { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; }
+.pmf-thumb { flex: 0 0 auto; width: 64px; height: 64px; border-radius: var(--radius-sm); object-fit: cover; background: var(--color-surface-alt); }
+.pmf-availability.is-off .pmf-thumb { filter: grayscale(1); }
+.pmf-availability__text { display: flex; flex-direction: column; min-width: 0; }
+.pmf-availability__text .pt-title-lg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pmf-availability.is-on .pmf-availability__status { color: var(--zf-success-text); }
+.pmf-availability.is-off .pmf-availability__status { color: var(--zf-error-text); }
+.pmf-switch { align-self: flex-start; }
+.pmf-availability.is-on .pmf-switch { background: var(--zf-success); color: #FFFFFF; }
+.pmf-availability.is-off .pmf-switch { background: var(--color-surface-alt); border-color: var(--color-border); color: var(--color-text-secondary); }
+
+.pmf-actions { display: flex; justify-content: flex-end; }
+.pmf-actions .pt-btn { min-height: 44px; }
+
+.pmf-danger { display: flex; flex-direction: column; gap: 16px; border-color: var(--zf-error); }
+:root[data-theme="dark"] .pmf-danger { border-color: var(--zf-error); }
+.pmf-danger__copy { display: flex; flex-direction: column; gap: 2px; }
+.pmf-danger__copy .pt-title-md { color: var(--zf-error); }
+:root[data-theme="dark"] .pmf-danger__copy .pt-title-md { color: #FAFAFA; }
+.pmf-danger__copy p { margin: 0; color: var(--color-text-secondary); font-size: 14px; line-height: 20px; }
+.pmf-danger__btn { align-self: flex-start; padding: 0 20px; }
+.pmf-danger__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+@media (min-width: 640px) {
+  .pmf-availability, .pmf-danger { flex-direction: row; align-items: center; justify-content: space-between; }
+  .pmf-switch, .pmf-danger__btn { align-self: auto; }
+  .pmf-danger__actions { flex: 0 0 auto; }
 }
-
-.availability-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-alt); }
-.availability-toggle-label { display: grid; gap: 2px; }
-.availability-toggle-label span { color: var(--color-text-secondary); font-size: .8rem; }
-
-.manage-food-preview { width: 100%; border-radius: var(--radius-sm); overflow: hidden; background: #000; }
-.manage-food-preview video, .manage-food-preview img { width: 100%; max-height: 40vh; display: block; object-fit: contain; }
-
-.danger-zone { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: var(--space-4); border-top: 1px dashed var(--color-border); }
-.btn-danger { background: transparent; border: 1px solid var(--color-danger); color: var(--color-danger); border-radius: var(--radius-sm); padding: 10px 16px; font: inherit; font-weight: 700; cursor: pointer; }
-.btn-danger:hover { background: color-mix(in srgb, var(--color-danger) 10%, transparent); }
+@media (min-width: 768px) {
+  .pmf-layout { padding: 24px 32px 64px; }
+}

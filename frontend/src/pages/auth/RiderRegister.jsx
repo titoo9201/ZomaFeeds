@@ -1,10 +1,8 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import '../../styles/auth-shared.css';
-import api from '../../config/api';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import api from '../../config/api';
+import AuthShell, { AuthError, AuthFilePicker } from '../../components/AuthShell';
 import AuthCredentialField from '../../components/AuthCredentialField';
-import AuthClose from '../../components/AuthClose';
 
 const RiderRegister = () => {
 
@@ -18,8 +16,7 @@ const RiderRegister = () => {
 
     const name = e.target.name.value;
     const phone = e.target.phone.value;
-    const vehicleNumber = e.target.vehicleNumber.value;
-    const password = e.target.password?.value;
+    const vehicleNumber = e.target.vehicleNumber.value.toUpperCase();
     const otp = e.target.otp?.value;
     const profilePicture = e.target.profilePicture.files[0];
 
@@ -28,7 +25,6 @@ const RiderRegister = () => {
     formData.append('phone', phone);
     formData.append('vehicleNumber', vehicleNumber);
     formData.append('email', email);
-    if (password) formData.append('password', password);
     if (otp) formData.append('otp', otp);
     if (profilePicture) formData.append('profilePicture', profilePicture);
 
@@ -45,45 +41,25 @@ const RiderRegister = () => {
   };
 
   return (
-    <div className="auth-page-wrapper">
-      <AuthClose />
-      <div className="auth-card" role="region" aria-labelledby="rider-register-title">
-        <header>
-          <h1 id="rider-register-title" className="auth-title">Rider sign up</h1>
-          <p className="auth-subtitle">Start delivering with ZomaFeeds.</p>
-        </header>
-        <form className="auth-form" onSubmit={handleSubmit}>
-          <div className="field-group">
-            <label htmlFor="name">Full name</label>
-            <input id="name" name="name" placeholder="Rahul Kumar" autoComplete="name" required />
+    <AuthShell titleId="rider-register-title" title="Rider sign up" subtitle="Start delivering with ZomaFeeds." mode="register" loginTo="/rider/login" registerTo="/rider/register">
+      <form className="au-form" onSubmit={handleSubmit}>
+        <div className="au-group">
+          <input className="au-input" id="name" name="name" placeholder="Full name" aria-label="Full name" autoComplete="name" required />
+          <div className="au-grid">
+            <input className="au-input" id="phone" name="phone" type="tel" placeholder="Phone number" aria-label="Phone number" autoComplete="tel" required />
+            <input className="au-input au-input--upper" id="vehicleNumber" name="vehicleNumber" placeholder="Vehicle number (e.g. DL01AB1234)" aria-label="Vehicle number" required />
           </div>
-          <div className="two-col">
-            <div className="field-group">
-              <label htmlFor="phone">Phone</label>
-              <input id="phone" name="phone" placeholder="+91 xxxx-xxxx" autoComplete="tel" required />
-            </div>
-            <div className="field-group">
-              <label htmlFor="vehicleNumber">Vehicle number</label>
-              <input id="vehicleNumber" name="vehicleNumber" placeholder="DL01AB1234" required />
-            </div>
-          </div>
-          <div className="field-group">
-            <label htmlFor="email">Email</label>
-            <input id="email" name="email" type="email" placeholder="rider@example.com" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </div>
-          <AuthCredentialField role="rider" purpose="register" email={email} />
-          <div className="field-group">
-            <label htmlFor="profilePicture">Profile picture <span className="small-note">(optional, max 5 MB)</span></label>
-            <input id="profilePicture" name="profilePicture" type="file" accept="image/*" />
-          </div>
-          {error && <p className="error-text" role="alert">{error}</p>}
-          <button className="auth-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Creating account...' : 'Create Rider Account'}</button>
-        </form>
-        <div className="auth-alt-action">
-          Already a rider? <Link to="/rider/login" state={{ internal: true }}>Sign in</Link>
+          <AuthFilePicker label="Upload profile photo (optional)" />
         </div>
-      </div>
-    </div>
+        <div className="au-field">
+          <label className="au-label" htmlFor="email">Email</label>
+          <input className="au-input" id="email" name="email" type="email" placeholder="rider@example.com" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </div>
+        <AuthCredentialField role="rider" purpose="register" email={email} />
+        <AuthError>{error}</AuthError>
+        <button className="au-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Creating account...' : 'Create Rider Account'}</button>
+      </form>
+    </AuthShell>
   );
 };
 

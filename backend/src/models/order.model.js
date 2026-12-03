@@ -65,6 +65,11 @@ const orderSchema = new mongoose.Schema(
     // not yet aggregated into any stats.
     foodPartnerRating: { type: Number, min: 1, max: 5 },
     riderRating: { type: Number, min: 1, max: 5 },
+    foodPartnerReviewText: { type: String, trim: true, maxlength: 500 },
+    riderReviewText: { type: String, trim: true, maxlength: 500 },
+    // Delivery estimate at order time (restaurant prep time + travel), see utils/eta.js.
+    etaMinMinutes: { type: Number },
+    etaMaxMinutes: { type: Number },
   },
   { timestamps: true },
 );

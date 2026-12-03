@@ -11,6 +11,7 @@ const songRoutes = require('./routes/song.routes');
 const riderRoutes = require('./routes/rider.routes');
 const userRoutes = require('./routes/user.routes');
 const geoRoutes = require('./routes/geo.routes');
+const storyRoutes = require('./routes/story.routes');
 const cors = require('cors');
 
 const app = express();
@@ -36,5 +37,6 @@ app.use('/api/songs', songRoutes);
 app.use('/api/rider', riderRoutes);
 app.use('/api/user', userRoutes);
 app.use('/api/geo', geoRoutes);
+app.use('/api/stories', storyRoutes);
 
 module.exports = app;

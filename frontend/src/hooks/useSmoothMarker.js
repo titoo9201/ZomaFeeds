@@ -13,7 +13,9 @@ export function useSmoothMarker(targetPosition, durationMs = DEFAULT_DURATION_MS
 
   useEffect(() => {
     if (!targetPosition?.lat) return
-    const from = currentRef.current?.lat ? currentRef.current : targetPosition
+    // First fix after mount (no previous position): place the marker immediately — nothing to tween from.
+    if (!currentRef.current?.lat) { currentRef.current = targetPosition; setPosition(targetPosition); return }
+    const from = currentRef.current
     const to = targetPosition
     if (from.lat === to.lat && from.lng === to.lng) return
 

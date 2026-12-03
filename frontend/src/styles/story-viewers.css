@@ -1,0 +1,21 @@
+/* Story viewer list (partner): counts row + viewers with time and a heart for likes. Used inside
+   the dark story player sheet (.sv-list--dark) and in the dashboard dialog (follows the theme). */
+.sv-list { display: flex; flex-direction: column; gap: 12px; color: var(--color-text); }
+.sv-list--dark { color: #FAFAFA; }
+.sv-list__counts { display: flex; gap: 18px; padding-bottom: 12px; border-bottom: 1px solid var(--color-border); color: var(--color-text-secondary); font-size: 13px; line-height: 18px; font-weight: 600; }
+.sv-list--dark .sv-list__counts { border-color: rgba(250, 250, 250, .12); color: rgba(250, 250, 250, .7); }
+.sv-list__counts span { display: inline-flex; align-items: center; gap: 6px; }
+.sv-list__counts strong { color: var(--color-text); font-size: 15px; }
+.sv-list--dark .sv-list__counts strong { color: #FAFAFA; }
+.sv-list__note { display: flex; align-items: center; gap: 8px; margin: 4px 0; color: var(--color-text-secondary); font-size: 13px; line-height: 18px; }
+.sv-list--dark .sv-list__note { color: rgba(250, 250, 250, .7); }
+.sv-list__note--error { color: var(--zf-error-text); }
+.sv-list__items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.sv-row { display: flex; align-items: center; gap: 12px; min-height: 52px; }
+.sv-avatar { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: var(--color-surface-alt); }
+.sv-avatar--blank { display: grid; place-items: center; background: var(--zf-primary); color: #FFFFFF; font-size: 15px; font-weight: 700; }
+.sv-row__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sv-row__text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 20px; font-weight: 600; }
+.sv-row__text span { color: var(--color-text-secondary); font-size: 12px; line-height: 16px; }
+.sv-list--dark .sv-row__text span { color: rgba(250, 250, 250, .6); }
+.sv-row__heart { flex: 0 0 auto; color: #FF3040; }

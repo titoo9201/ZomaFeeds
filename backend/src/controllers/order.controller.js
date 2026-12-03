@@ -5,10 +5,29 @@ const notificationModel = require('../models/notification.model');
 const mailService = require('../services/mail.service');
 const mapService = require('../services/map.service');
 const pricingService = require('../services/pricing.service');
-const { DEFAULT_DELIVERY_FEE } = require('../config/pricingConfig');
+const riderModel = require('../models/rider.model');
+const { DEFAULT_DELIVERY_FEE, RIDER_PICKUP_RADIUS_KM } = require('../config/pricingConfig');
 const { getIO, getRiderSocketId } = require('../socket');
+const { publishOrder } = require('../services/orderEvents');
+const { notifyPartnerOfFood } = require('../services/liveEvents');
+const { isOpenNow } = require('../utils/openingHours');
+const { estimateEta } = require('../utils/eta');
+const { AUTO_CANCEL_MINUTES } = require('../services/orderAutoCancel');
 
-const FOOD_POPULATE = { path: 'items.food', select: 'name video description price foodPartner', populate: { path: 'foodPartner', select: 'name isOpen openingTime closingTime address phone' } };
+// Adds the rider's average rating (from rated deliveries) and, for pending orders, the time the
+// order will be auto-cancelled if the restaurant doesn't respond.
+async function decorateOrder(order) {
+    if (!order) return order;
+    const object = order.toObject ? order.toObject() : order;
+    if (object.rider?._id) {
+        const [stats] = await orderModel.aggregate([{ $match: { rider: object.rider._id, riderRating: { $gte: 1 } } }, { $group: { _id: null, avg: { $avg: '$riderRating' }, count: { $sum: 1 } } }]);
+        object.rider = { ...object.rider, averageRating: stats ? Number(stats.avg.toFixed(1)) : 0, ratingCount: stats?.count || 0 };
+    }
+    if (object.status === 'pending' && object.paymentMethod && object.createdAt) object.autoCancelAt = new Date(new Date(object.createdAt).getTime() + AUTO_CANCEL_MINUTES * 60 * 1000);
+    return object;
+}
+
+const FOOD_POPULATE = { path: 'items.food', select: 'name video mediaType description price foodPartner', populate: { path: 'foodPartner', select: 'name isOpen openingTime closingTime address phone profilePicture cuisines prepTimeMinutes' } };
 const RIDER_POPULATE = { path: 'rider', select: 'name phone vehicleNumber profilePicture currentLocation' };
 
 // Every item in a cart must belong to the same restaurant — enforced client-side (switching
@@ -31,7 +50,7 @@ async function resolveCartItems(itemsInput) {
     const partnerIds = new Set(resolved.map(item => String(item.foodItem.foodPartner)));
     if (partnerIds.size > 1) return { error: 'All items in an order must be from the same restaurant' };
 
-    const foodPartner = await foodPartnerModel.findById(resolved[0].foodItem.foodPartner).select('isOpen address location packagingCharge');
+    const foodPartner = await foodPartnerModel.findById(resolved[0].foodItem.foodPartner).select('isOpen openingTime closingTime address location packagingCharge prepTimeMinutes');
     if (!foodPartner) return { error: 'Restaurant not found' };
 
     return { resolved, foodPartner };
@@ -61,6 +80,22 @@ async function calculateDeliveryQuote({ foodPartner, dropLat, dropLng }) {
     return { dropLocation, pickupLocation, distanceKm, deliveryFee };
 }
 
+// Riders only see orders whose restaurant is within RIDER_PICKUP_RADIUS_KM of their last known
+// location. A rider whose location isn't known yet sees nothing until their first GPS fix.
+function isWithinPickupRadius(riderLocation, pickupLocation) {
+    return mapService.distanceMeters(riderLocation, pickupLocation) <= RIDER_PICKUP_RADIUS_KM * 1000;
+}
+
+async function notifyNearbyRiders(io, order) {
+    const riders = await riderModel.find({ isOnline: true, 'currentLocation.lat': { $exists: true } }).select('currentLocation').lean();
+    riders
+        .filter(rider => isWithinPickupRadius(rider.currentLocation, order.pickupLocation))
+        .forEach(rider => {
+            const socketId = getRiderSocketId(rider._id);
+            if (socketId) io.to(socketId).emit('order:new', order);
+        });
+}
+
 function deliveryQuoteErrorMessage() {
     return "This address is outside the restaurant's delivery range.";
 }
@@ -82,7 +117,7 @@ async function quoteOrder(req, res) {
         // COD is settled in cash — preview the whole-rupee amount the customer will actually
         // pay, not a decimal figure nobody can hand over exactly.
         if (paymentMethod === 'cod') bill = pricingService.applyCodRounding(bill);
-        res.json({ bill: { ...bill, distanceKm } });
+        res.json({ bill: { ...bill, distanceKm, ...(estimateEta({ distanceKm, prepTimeMinutes: foodPartner.prepTimeMinutes }) || {}) } });
     } catch (error) {
         console.error('[quoteOrder] failed:', error);
         res.status(500).json({ message: error.message || 'Could not calculate the bill right now' });
@@ -96,7 +131,7 @@ async function createOrder(req, res) {
 
         const { error, resolved, foodPartner } = await resolveCartItems(items);
         if (error) return res.status(400).json({ message: error });
-        if (!foodPartner.isOpen) return res.status(409).json({ message: 'This restaurant is currently closed', foodPartnerId: String(foodPartner._id) });
+        if (!isOpenNow(foodPartner)) return res.status(409).json({ message: 'This restaurant is currently closed', foodPartnerId: String(foodPartner._id) });
         const unavailableItem = resolved.find(item => !item.foodItem.isAvailable);
         if (unavailableItem) return res.status(409).json({ message: `${unavailableItem.foodItem.name} is currently unavailable` });
         if (!foodPartner.location) return res.status(409).json({ message: "This restaurant hasn't set up their location yet" });
@@ -112,6 +147,7 @@ async function createOrder(req, res) {
             items: resolved.map(item => ({ food: item.foodItem._id, quantity: item.quantity })),
             address: address?.trim() || `Pinned location (${dropLocation.lat.toFixed(5)}, ${dropLocation.lng.toFixed(5)})`,
             total: bill.grandTotal, deliveryFee, distanceKm, dropLocation, pickupLocation,
+            ...(estimateEta({ distanceKm, prepTimeMinutes: foodPartner.prepTimeMinutes }) || {}),
             billBreakdown: {
                 itemsTotal: bill.itemsTotal, restaurantGST: bill.restaurantGST, packagingCharge: bill.packagingCharge,
                 platformFee: bill.platformFee, serviceGST: bill.serviceGST
@@ -127,13 +163,13 @@ async function createOrder(req, res) {
 
 async function getMyOrders(req, res) {
     const orders = await orderModel.find({ user: req.user._id }).populate([FOOD_POPULATE, RIDER_POPULATE]).sort({ createdAt: -1 });
-    res.json({ orders });
+    res.json({ orders: await Promise.all(orders.map(order => decorateOrder(order))) });
 }
 
 async function getOrder(req, res) {
     const order = await orderModel.findOne({ _id: req.params.id, user: req.user._id }).populate([FOOD_POPULATE, RIDER_POPULATE]);
     if (!order) return res.status(404).json({ message: 'Order not found' });
-    res.json({ order });
+    res.json({ order: await decorateOrder(order) });
 }
 
 async function payOrder(req, res) {
@@ -159,6 +195,7 @@ async function payOrder(req, res) {
     }
     await order.save();
     await order.populate(FOOD_POPULATE);
+    publishOrder(order);
     res.json({ order, message: paymentMethod === 'cod' ? 'Order placed for cash on delivery' : 'Dummy payment completed' });
 }
 
@@ -177,7 +214,7 @@ async function getPartnerOrders(req, res) {
 
     const orders = await orderModel.find({ 'items.food': { $in: foodIds }, paymentMethod: { $exists: true }, createdAt: { $gte: fetchFrom } })
         .populate('items.food', 'name video')
-        .populate('user', 'fullName phone')
+        .populate('user', 'fullName phone email')
         .populate('rider', 'name phone vehicleNumber')
         .sort({ createdAt: -1 });
 
@@ -225,8 +262,9 @@ async function respondToOrder(req, res) {
     if (decision === 'accept') {
         mailService.sendOrderBillEmail(order.user.email, order).catch(error => console.error('[mail] order bill email failed:', error.message));
         const io = getIO();
-        if (io) io.to('riders_lobby').emit('order:new', order);
+        if (io) notifyNearbyRiders(io, order).catch(error => console.error('[respondToOrder] rider broadcast failed:', error.message));
     }
+    publishOrder(order);
 
     res.json({ order });
 }
@@ -249,6 +287,8 @@ async function advanceOrderStatus(req, res) {
     } else if (next === 'delivered') {
         mailService.sendOrderDeliveredEmail(order.user.email, order).catch(error => console.error('[mail] delivered email failed:', error.message));
     }
+    publishOrder(order);
+    if (next === 'delivered') getIO()?.to(`order_${order._id}`).emit('order:delivered', order);
 
     res.json({ order });
 }
@@ -265,8 +305,7 @@ async function startDelivery(req, res) {
 
         mailService.sendOrderOutForDeliveryEmail(order.user.email, order).catch(error => console.error('[mail] out-for-delivery email failed:', error.message));
 
-        const io = getIO();
-        if (io) io.to(`order_${order._id}`).emit('order:updated', order);
+        publishOrder(order);
 
         res.json({ order });
     } catch (error) {
@@ -280,7 +319,8 @@ async function getAvailableOrders(req, res) {
         const orders = await orderModel.find({ status: 'preparing', rider: null })
             .populate(FOOD_POPULATE)
             .sort({ createdAt: -1 });
-        res.json({ orders });
+        const nearbyOrders = orders.filter(order => isWithinPickupRadius(req.rider.currentLocation, order.pickupLocation));
+        res.json({ orders: nearbyOrders, radiusKm: RIDER_PICKUP_RADIUS_KM, hasRiderLocation: Boolean(req.rider.currentLocation?.lat) });
     } catch (error) {
         console.error('[getAvailableOrders] failed:', error);
         res.status(500).json({ message: error.message || 'Could not load available orders' });
@@ -300,6 +340,10 @@ async function getActiveRiderOrder(req, res) {
 
 async function acceptDelivery(req, res) {
     try {
+        const candidate = await orderModel.findOne({ _id: req.params.id, status: 'preparing', rider: null }).select('pickupLocation');
+        if (!candidate) return res.status(409).json({ message: 'This order has already been claimed or is not available' });
+        if (!isWithinPickupRadius(req.rider.currentLocation, candidate.pickupLocation)) return res.status(400).json({ message: `This restaurant is more than ${RIDER_PICKUP_RADIUS_KM} km from your current location` });
+
         const order = await orderModel.findOneAndUpdate(
             { _id: req.params.id, status: 'preparing', rider: null },
             { rider: req.rider._id, riderStatus: 'assigned' },
@@ -313,8 +357,8 @@ async function acceptDelivery(req, res) {
             io.to('riders_lobby').emit('order:assigned', { orderId: String(order._id) });
             const riderSocketId = getRiderSocketId(req.rider._id);
             if (riderSocketId) io.to(riderSocketId).emit('order:assigned', { orderId: String(order._id), order });
-            io.to(`order_${order._id}`).emit('order:updated', order);
         }
+        publishOrder(order);
 
         res.json({ order });
     } catch (error) {
@@ -336,8 +380,7 @@ async function pickupOrder(req, res) {
         const itemNames = (order.items || []).map(item => item.food?.name).filter(Boolean).join(', ') || 'your food';
         notificationModel.create({ user: order.user._id, message: `Your order for ${itemNames} has been picked up and will be on its way soon.` }).catch(error => console.error('[notification] pickup notification failed:', error.message));
 
-        const io = getIO();
-        if (io) io.to(`order_${order._id}`).emit('order:updated', order);
+        publishOrder(order);
 
         res.json({ order });
     } catch (error) {
@@ -368,7 +411,7 @@ async function deliverOrder(req, res) {
 
         const io = getIO();
         if (io) {
-            io.to(`order_${order._id}`).emit('order:updated', deliveredOrder);
+            publishOrder(deliveredOrder);
             // Purpose-built event so the customer's tracking screen can specifically react
             // (transition off the live map, straight into the post-delivery rating screen)
             // rather than treating this the same as any other in-flight status change.
@@ -387,7 +430,7 @@ async function deliverOrder(req, res) {
 // aggregation into any stats yet, just recorded on the order itself.
 async function rateOrder(req, res) {
     try {
-        const { foodPartnerRating, riderRating } = req.body;
+        const { foodPartnerRating, riderRating, foodPartnerReviewText, riderReviewText } = req.body;
         const order = await orderModel.findOne({ _id: req.params.id, user: req.user._id });
         if (!order) return res.status(404).json({ message: 'Order not found' });
         if (order.status !== 'delivered') return res.status(400).json({ message: 'You can only rate an order once it has been delivered' });
@@ -402,7 +445,10 @@ async function rateOrder(req, res) {
             if (!Number.isInteger(rating) || rating < 1 || rating > 5) return res.status(400).json({ message: 'Rider rating must be a whole number from 1 to 5' });
             order.riderRating = rating;
         }
+        if (typeof foodPartnerReviewText === 'string') order.foodPartnerReviewText = foodPartnerReviewText.trim().slice(0, 500);
+        if (typeof riderReviewText === 'string') order.riderReviewText = riderReviewText.trim().slice(0, 500);
         await order.save();
+        notifyPartnerOfFood(order.items?.[0]?.food, 'rating');
         res.json({ order });
     } catch (error) {
         console.error('[rateOrder] failed:', error);
@@ -410,6 +456,23 @@ async function rateOrder(req, res) {
     }
 }
 
+// Restaurant → customer road route never changes for an order, so it is fetched from OSRM once.
+const deliveryRouteCache = new Map();
+const MAX_CACHED_ROUTES = 500;
+async function getDeliveryRoute(order) {
+    const key = String(order._id);
+    if (deliveryRouteCache.has(key)) return deliveryRouteCache.get(key);
+    const route = await mapService.getRoute(order.pickupLocation, order.dropLocation);
+    if (route) {
+        if (deliveryRouteCache.size >= MAX_CACHED_ROUTES) deliveryRouteCache.delete(deliveryRouteCache.keys().next().value);
+        deliveryRouteCache.set(key, route);
+    }
+    return route;
+}
+
+// Tracking map data: `route` = rider → next stop (restaurant while heading to pickup, customer
+// after pickup) with its live duration for the ETA; `deliveryRoute` = the whole restaurant →
+// customer road, so the map always shows the full journey even when the rider is next to a stop.
 async function getOrderRoute(req, res) {
     try {
         const order = await orderModel.findById(req.params.id).populate('rider', 'currentLocation');
@@ -418,14 +481,15 @@ async function getOrderRoute(req, res) {
         const isOwner = (req.user && String(order.user) === String(req.user._id)) || (req.rider && order.rider && String(order.rider._id) === String(req.rider._id));
         if (!isOwner) return res.status(403).json({ message: 'Access denied' });
 
-        if (!order.rider?.currentLocation?.lat) return res.status(404).json({ message: 'Rider location not available yet' });
         const destination = order.riderStatus === 'assigned' ? order.pickupLocation : order.dropLocation;
-        if (!destination?.lat) return res.status(404).json({ message: 'Destination location not available' });
+        const riderLocation = order.rider?.currentLocation?.lat ? order.rider.currentLocation : null;
+        const [route, deliveryRoute] = await Promise.all([
+            riderLocation && destination?.lat ? mapService.getRoute(riderLocation, destination) : null,
+            order.pickupLocation?.lat && order.dropLocation?.lat ? getDeliveryRoute(order) : null
+        ]);
+        if (!route && !deliveryRoute) return res.status(riderLocation ? 502 : 404).json({ message: riderLocation ? 'Could not calculate route right now' : 'Rider location not available yet' });
 
-        const route = await mapService.getRoute(order.rider.currentLocation, destination);
-        if (!route) return res.status(502).json({ message: 'Could not calculate route right now' });
-
-        res.json({ route });
+        res.json({ route, deliveryRoute, leg: order.riderStatus === 'assigned' ? 'to_pickup' : 'to_drop' });
     } catch (error) {
         console.error('[getOrderRoute] failed:', error);
         res.status(500).json({ message: error.message || 'Could not calculate route right now' });

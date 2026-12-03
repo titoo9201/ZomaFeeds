@@ -1,0 +1,66 @@
+/* R-08 / R-09 kitchen profile — Stitch r_08 (prefix .pp-). */
+.pp-page { min-height: 100dvh; background: var(--color-bg); color: var(--color-text); }
+.pp-layout { max-width: 896px; margin: 0 auto; padding: 24px 16px 112px; display: flex; flex-direction: column; gap: 24px; }
+.pp-banner { border-radius: var(--radius-md); }
+
+.pp-logout { min-height: 44px; padding: 0 16px; background: var(--color-surface-alt); border-color: var(--zf-error); color: var(--zf-error); }
+:root[data-theme="dark"] .pp-logout { background: var(--color-surface); border-color: var(--zf-error); color: #FAFAFA; }
+.pp-logout:hover:not(:disabled) { background: var(--zf-error-tint); color: var(--zf-error); }
+:root[data-theme="dark"] .pp-logout:hover:not(:disabled) { color: #FAFAFA; }
+
+.pp-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pp-stat { display: flex; flex-direction: column; padding: 14px 12px; }
+.pp-stat .pt-headline-md { font-size: 20px; line-height: 26px; }
+.pp-stat__rating { color: var(--zf-success-text); }
+
+.pp-settings { display: flex; flex-direction: column; gap: 16px; }
+.pp-grid { display: grid; gap: 16px; }
+
+.pp-avatar-row { display: flex; align-items: center; gap: 12px; }
+.pp-avatar { flex: 0 0 auto; width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 1px solid var(--color-border); background: var(--color-surface-alt); }
+.pp-avatar--fallback { display: grid; place-items: center; font-family: var(--font-display); font-size: 22px; font-weight: 700; color: var(--zf-primary); }
+:root[data-theme="dark"] .pp-avatar--fallback { color: #FAFAFA; }
+.pp-avatar-row__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pp-avatar-row__text .pt-label-sm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+.pp-affix { position: relative; display: block; }
+.pp-affix > span { position: absolute; top: 50%; transform: translateY(-50%); left: 14px; font-size: 14px; color: var(--color-text); pointer-events: none; }
+.pp-affix .pt-input { padding-left: 25px; }
+.pp-affix--suffix > span { left: auto; right: 14px; color: var(--color-text-secondary); }
+.pp-affix--suffix .pt-input { padding-left: 14px; padding-right: 44px; }
+.pp-hint--error { color: var(--zf-error-text); }
+
+.pp-type { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 448px; }
+.pp-type__chip { min-height: 40px; font-size: 12px; line-height: 16px; letter-spacing: .1px; }
+.pp-field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+.pp-map { position: relative; width: 100%; height: 192px; border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; background: var(--color-surface-alt); }
+.pp-map__canvas { position: absolute; inset: 0; z-index: 0; height: 100%; width: 100%; }
+.pp-map__pin { position: absolute; left: 50%; top: 50%; z-index: 500; transform: translate(-50%, -50%); display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--color-surface); background: var(--zf-primary); color: #FFFFFF; box-shadow: var(--shadow-lg); pointer-events: none; }
+.pp-map__address { position: absolute; left: 12px; bottom: 12px; z-index: 500; max-width: calc(100% - 24px); padding: 4px 12px; border-radius: var(--radius-full); background: rgba(0, 0, 0, .8); color: #FAFAFA; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-map--empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--color-text-secondary); }
+
+.pp-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.pp-actions .pt-btn--lg { min-height: 44px; }
+.pp-saved { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; color: var(--zf-success-text); }
+
+@media (min-width: 600px) {
+  .pp-stats { gap: 16px; }
+  .pp-stat { padding: 16px; }
+  .pp-stat .pt-headline-md { font-size: 24px; line-height: 30px; }
+}
+@media (min-width: 768px) {
+  .pp-layout { padding: 24px 32px 64px; }
+  .pp-grid { grid-template-columns: 1fr 1fr; }
+}
+
+/* Shared AddressFields inside the kitchen form — match the .pt-field label/input/hint styles used by every other field here. */
+.pp-settings .address-fields .field-group > label { font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .1px; color: var(--color-text-secondary); }
+.pp-settings .address-fields .field-group input:not([type="file"]):not([type="radio"]):not([type="checkbox"]) { min-height: 44px; padding: 0 14px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-alt); color: var(--color-text); font-size: 14px; line-height: 20px; }
+.pp-settings .address-fields .field-group input:not([type="file"]):not([type="radio"]):not([type="checkbox"]):focus { border-color: var(--zf-primary); box-shadow: 0 0 0 3px var(--zf-error-tint); }
+:root[data-theme="dark"] .pp-settings .address-fields .field-group input:not([type="file"]):not([type="radio"]):not([type="checkbox"]):focus { border-color: #FAFAFA; box-shadow: none; }
+.pp-settings .address-fields .small-note { font-size: 11px; line-height: 15px; font-weight: 600; letter-spacing: .2px; }
+@media (max-width: 599px) {
+  .pp-avatar-row__text .pt-label-sm { white-space: normal; }
+}

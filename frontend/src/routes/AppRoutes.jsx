@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter as Router, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { syncLiveIdentity } from '../config/live'
 import api from '../config/api'
 import '../styles/loading.css'
 import LandingPage from '../pages/auth/LandingPage'
@@ -17,22 +18,28 @@ import OrderPage from '../pages/general/OrderPage'
 import CartPage from '../pages/general/CartPage'
 import PaymentPage from '../pages/general/PaymentPage'
 import Profile from '../pages/food-partner/Profile'
+import RestaurantPage from '../pages/general/RestaurantPage'
+import RiderMap from '../pages/rider/RiderMap'
 import Dashboard from '../pages/food-partner/Dashboard'
 import ManageFood from '../pages/food-partner/ManageFood'
 import CreateFood from '../pages/food-partner/CreateFood'
 import RiderDashboard from '../pages/rider/RiderDashboard'
 import RiderProfile from '../pages/rider/RiderProfile'
-import BottomNav from '../components/BottomNav'
-import PartnerBottomNav from '../components/PartnerBottomNav'
-import RiderBottomNav from '../components/RiderBottomNav'
+import BottomNav, { CustomerTopBar } from '../components/BottomNav'
+import PartnerBottomNav, { PartnerTopBar } from '../components/PartnerBottomNav'
+import RiderBottomNav, { RiderTopBar } from '../components/RiderBottomNav'
+import { SessionContext } from '../components/SessionContext'
 
 const Guard = ({ role, children }) => {
     const location = useLocation()
     const [session, setSession] = useState(undefined)
-    useEffect(() => { api.get('/api/auth/me').then(({ data }) => setSession(data)).catch(() => setSession(null)) }, [location.pathname])
-    if (session === undefined) return <div className="loading-screen">Loading your session...</div>
+    useEffect(() => { api.get('/api/auth/me', { params: { role } }).then(({ data }) => setSession(data)).catch(() => setSession(null)) }, [location.pathname, role])
+    // Live updates: the socket joins this account's personal room (reconnects if the account changed).
+    const liveKey = session && session.role === role ? `${session.role}:${session.account?._id || ''}` : ''
+    useEffect(() => { if (liveKey) syncLiveIdentity(liveKey, role) }, [liveKey, role])
+    if (session === undefined) return <div className="loading-screen" role="status"><span className="loading-spinner" aria-hidden="true" /><span>Loading your session...</span></div>
     if (!session || session.role !== role) return <Navigate to="/" replace />
-    return children
+    return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>
 }
 
 const InternalOnly = ({ children }) => {
@@ -41,11 +48,13 @@ const InternalOnly = ({ children }) => {
     return children
 }
 
-const UserShell = ({ children }) => <Guard role="user"><>{children}<BottomNav /></></Guard>
-const CheckoutShell = ({ children }) => <Guard role="user">{children}</Guard>
-const PartnerShell = ({ children }) => <Guard role="foodPartner"><>{children}<PartnerBottomNav /></></Guard>
-const PartnerFocusShell = ({ children }) => <Guard role="foodPartner">{children}</Guard>
-const RiderShell = ({ children }) => <Guard role="rider"><>{children}<RiderBottomNav /></></Guard>
+// Every role page renders inside one shell: a top bar (customer: desktop only), the page itself,
+// and a mobile bottom bar. "Focus" shells (checkout, create/manage item) drop the bottom bar.
+const UserShell = ({ children }) => <Guard role="user"><div className="app-shell app-shell--customer"><CustomerTopBar />{children}<BottomNav /></div></Guard>
+const CheckoutShell = ({ children }) => <Guard role="user"><div className="app-shell app-shell--customer app-shell--focus"><CustomerTopBar />{children}</div></Guard>
+const PartnerShell = ({ children }) => <Guard role="foodPartner"><div className="app-shell app-shell--partner"><PartnerTopBar />{children}<PartnerBottomNav /></div></Guard>
+const PartnerFocusShell = ({ children }) => <Guard role="foodPartner"><div className="app-shell app-shell--partner app-shell--focus">{children}</div></Guard>
+const RiderShell = ({ children }) => <Guard role="rider"><div className="app-shell app-shell--rider"><RiderTopBar />{children}<RiderBottomNav /></div></Guard>
 
 const AppRoutes = () => <Router><Routes>
     <Route path="/" element={<LandingPage />} />
@@ -62,13 +71,14 @@ const AppRoutes = () => <Router><Routes>
     <Route path="/order/:foodId" element={<CheckoutShell><OrderPage /></CheckoutShell>} />
     <Route path="/cart" element={<UserShell><CartPage /></UserShell>} />
     <Route path="/payment/:orderId" element={<CheckoutShell><PaymentPage /></CheckoutShell>} />
-    <Route path="/food-partner/:id" element={<UserShell><Profile /></UserShell>} />
+    <Route path="/food-partner/:id" element={<UserShell><RestaurantPage /></UserShell>} />
     <Route path="/dashboard" element={<PartnerShell><Dashboard /></PartnerShell>} />
     <Route path="/create-food" element={<PartnerFocusShell><CreateFood /></PartnerFocusShell>} />
     <Route path="/manage-food/:id" element={<PartnerFocusShell><ManageFood /></PartnerFocusShell>} />
     <Route path="/profile" element={<PartnerShell><Profile /></PartnerShell>} />
     <Route path="/rider/dashboard" element={<RiderShell><RiderDashboard /></RiderShell>} />
     <Route path="/rider/profile" element={<RiderShell><RiderProfile /></RiderShell>} />
+    <Route path="/rider/map" element={<RiderShell><RiderMap /></RiderShell>} />
     <Route path="*" element={<Navigate to="/" replace />} />
 </Routes></Router>
 

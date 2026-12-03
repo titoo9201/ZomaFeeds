@@ -1,25 +1,20 @@
 const foodPartnerModel = require("../models/foodpartner.model")
 const userModel = require("../models/user.model")
 const riderModel = require("../models/rider.model")
-const jwt = require("jsonwebtoken");
+const { readRoleSession, readAllSessions } = require("../utils/authCookie");
 
 
 async function authFoodPartnerMiddleware(req, res, next) {
 
-    const token = req.cookies.token;
+    const decoded = readRoleSession(req.cookies, 'foodPartner');
 
-    if (!token) {
+    if (!decoded) {
         return res.status(401).json({
             message: "Please login first"
         })
     }
 
     try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET)
-
-        if (decoded.role !== 'foodPartner') {
-            return res.status(403).json({ message: 'Food partner access required' })
-        }
 
         const foodPartner = await foodPartnerModel.findById(decoded.id);
 
@@ -41,20 +36,15 @@ async function authFoodPartnerMiddleware(req, res, next) {
 
 async function authUserMiddleware(req, res, next) {
 
-    const token = req.cookies.token;
+    const decoded = readRoleSession(req.cookies, 'user');
 
-    if (!token) {
+    if (!decoded) {
         return res.status(401).json({
             message: "Please login first"
         })
     }
 
     try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET)
-
-        if (decoded.role !== 'user') {
-            return res.status(403).json({ message: 'User access required' })
-        }
 
         const user = await userModel.findById(decoded.id);
 
@@ -76,20 +66,15 @@ async function authUserMiddleware(req, res, next) {
 
 async function authRiderMiddleware(req, res, next) {
 
-    const token = req.cookies.token;
+    const decoded = readRoleSession(req.cookies, 'rider');
 
-    if (!token) {
+    if (!decoded) {
         return res.status(401).json({
             message: "Please login first"
         })
     }
 
     try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET)
-
-        if (decoded.role !== 'rider') {
-            return res.status(403).json({ message: 'Rider access required' })
-        }
 
         const rider = await riderModel.findById(decoded.id);
 
@@ -110,44 +95,21 @@ async function authRiderMiddleware(req, res, next) {
 }
 
 async function authAnyMiddleware(req, res, next) {
-
-    const token = req.cookies.token;
-
-    if (!token) {
-        return res.status(401).json({
-            message: "Please login first"
-        })
-    }
-
+    // A browser may be logged in as several roles at once (one cookie each) — attach them all;
+    // each route checks the identity it cares about.
+    const sessions = readAllSessions(req.cookies);
+    if (!sessions.length) return res.status(401).json({ message: "Please login first" });
     try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET)
-
-        if (decoded.role === 'user') {
-            const user = await userModel.findById(decoded.id);
-            if (!user) return res.status(401).json({ message: 'User account not found' })
-            req.user = user
-        } else if (decoded.role === 'foodPartner') {
-            const foodPartner = await foodPartnerModel.findById(decoded.id);
-            if (!foodPartner) return res.status(401).json({ message: 'Food partner account not found' })
-            req.foodPartner = foodPartner
-        } else if (decoded.role === 'rider') {
-            const rider = await riderModel.findById(decoded.id);
-            if (!rider) return res.status(401).json({ message: 'Rider account not found' })
-            req.rider = rider
-        } else {
-            return res.status(403).json({ message: 'Access denied' })
+        for (const session of sessions) {
+            if (session.role === 'user') req.user = await userModel.findById(session.id);
+            else if (session.role === 'foodPartner') req.foodPartner = await foodPartnerModel.findById(session.id);
+            else if (session.role === 'rider') req.rider = await riderModel.findById(session.id);
         }
-
+        if (!req.user && !req.foodPartner && !req.rider) return res.status(401).json({ message: "Account not found" });
         next()
-
     } catch (err) {
-
-        return res.status(401).json({
-            message: "Invalid token"
-        })
-
+        return res.status(401).json({ message: "Invalid token" })
     }
-
 }
 
 module.exports = {

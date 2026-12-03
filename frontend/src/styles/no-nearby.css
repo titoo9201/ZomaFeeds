@@ -1,19 +1,13 @@
-@import './theme.css';
+/* Stitch c_02 "No kitchens within 30km" card */
+.no-nearby-state { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; color: var(--color-text); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.no-nearby-icon { flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--color-surface-alt); color: var(--color-text-secondary); }
+.no-nearby-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 220px; min-width: 0; }
+.no-nearby-state h2 { margin: 0; font-family: var(--font-stack); font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: 0; }
+.no-nearby-state p { margin: 0; color: var(--color-text-secondary); font-size: 14px; line-height: 20px; }
+.no-nearby-action { flex: 0 0 auto; min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--radius-full); background: var(--zf-primary); color: #FFFFFF; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.no-nearby-action:hover { background: var(--zf-primary-hover); }
 
-.no-nearby-state {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  max-width: 420px;
-  margin: 48px auto;
-  padding: 40px 28px;
-  text-align: center;
-  color: var(--color-text);
-}
-.no-nearby-icon { font-size: 2.2rem; }
-.no-nearby-state h2 { margin: 0; font-size: 1.2rem; }
-.no-nearby-state p { margin: 0; color: var(--color-text-secondary); font-size: .9rem; line-height: 1.5; }
-
-/* On the (dark, full-bleed) Reels page the state needs light text and its own centering. */
-.reels-page .no-nearby-state { min-height: 100%; margin: 0 auto; display: grid; align-content: center; color: #fff; }
-.reels-page .no-nearby-state p { color: rgba(255,255,255,.72); }
+/* On the (dark, full-bleed) Reels page the state sits on black. */
+.reels-page .no-nearby-state { align-self: center; max-width: 440px; margin: auto 16px; background: rgba(18, 18, 20, .8); border-color: rgba(250, 250, 250, .15); color: #FAFAFA; }
+.reels-page .no-nearby-state p { color: rgba(250, 250, 250, .75); }
+.reels-page .no-nearby-icon { background: rgba(250, 250, 250, .08); color: #FAFAFA; }

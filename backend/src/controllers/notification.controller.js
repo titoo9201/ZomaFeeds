@@ -11,4 +11,15 @@ async function markRead(req, res) {
     res.json({ notification });
 }
 
-module.exports = { getMyNotifications, markRead };
+// Badge count for the notification bell.
+async function getUnreadCount(req, res) {
+    const count = await notificationModel.countDocuments({ user: req.user._id, read: false });
+    res.json({ count });
+}
+
+async function markAllRead(req, res) {
+    const result = await notificationModel.updateMany({ user: req.user._id, read: false }, { read: true });
+    res.json({ updated: result.modifiedCount || 0 });
+}
+
+module.exports = { getMyNotifications, markRead, getUnreadCount, markAllRead };

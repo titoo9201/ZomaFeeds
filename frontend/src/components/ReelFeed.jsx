@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Heart, Bookmark, MessageCircle, Volume2, VolumeX, MoreVertical, Trash2 } from 'lucide-react'
-import api from '../config/api'
+import { Heart, Bookmark, MessageCircle, Volume2, VolumeX, Music, Store, ChevronUp, ChevronDown } from 'lucide-react'
 import { STANDARD_DELIVERY_RANGE_KM } from '../config/pricing'
+import { REELS_REFRESH_EVENT } from '../config/reelsRefresh'
+import { useSession } from './SessionContext'
+import ReelComments from './ReelComments'
+import SongOverlay from './song/SongOverlay'
+import { ReelHeader } from './ReelStates'
+import { getInitials } from './reelTime'
 
 const getStoredMuted = () => {
   try { return window.localStorage.getItem('zomafeeds-muted') !== 'false' } catch { return true }
@@ -11,7 +16,31 @@ const getStoredMuted = () => {
 const PULL_THRESHOLD = 70
 const PULL_MAX = 100
 
-const ReelFeed = ({ items = [], onLike, onSave, onCommentAdded, onRefresh, emptyMessage = 'No videos yet.' }) => {
+const formatCount = value => {
+  const count = Number(value) || 0
+  if (count >= 1000000) return `${(count / 1000000).toFixed(count >= 10000000 ? 0 : 1).replace(/\.0$/, '')}M`
+  if (count >= 1000) return `${(count / 1000).toFixed(count >= 10000 ? 0 : 1).replace(/\.0$/, '')}k`
+  return String(count)
+}
+
+// "18km away · higher delivery fee" beyond the standard range, otherwise "2.4km away · 25–30 min".
+const getDistanceNote = partner => {
+  if (partner?.distanceKm == null) return null
+  const km = partner.distanceKm
+  if (km > STANDARD_DELIVERY_RANGE_KM) return {
+    text: `${km}km away · higher delivery fee`,
+    title: `This restaurant is ${km}km away — delivery normally works up to ${STANDARD_DELIVERY_RANGE_KM}km, but you can still order from here at a higher delivery fee.`
+  }
+  const eta = partner.etaMinMinutes && partner.etaMaxMinutes ? ` · ${partner.etaMinMinutes}–${partner.etaMaxMinutes} min` : ''
+  return { text: `${km}km away${eta}`, title: '' }
+}
+
+// C-04/C-05 Reels + C-07 Saved feed. Mobile: full-bleed reel, glass action capsule above the glass
+// info panel. Desktop: centred 410×730 frame with the glass panel inside and the up/down buttons
+// + engagement capsule outside. Opening comments turns the page into C-06 (sheet / split view).
+const ReelFeed = ({ items = [], title = 'Reels', onLike, onSave, onCommentAdded, onRefresh, emptyState }) => {
+  const session = useSession()
+  const me = session?.account
   const videoRefs = useRef(new Map())
   const audioRef = useRef(null)
   const feedRef = useRef(null)
@@ -20,20 +49,12 @@ const ReelFeed = ({ items = [], onLike, onSave, onCommentAdded, onRefresh, empty
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [activeItemId, setActiveItemId] = useState(null)
   const [isMuted, setIsMuted] = useState(getStoredMuted)
-  const [activeComments, setActiveComments] = useState(null)
-  const [comments, setComments] = useState([])
-  const [commentText, setCommentText] = useState('')
-  const [commentsError, setCommentsError] = useState('')
-  const [isCommentsLoading, setIsCommentsLoading] = useState(false)
+  const [commentsFor, setCommentsFor] = useState(null) // { id, tab }
   const [pendingAction, setPendingAction] = useState('')
-  const [currentUserId, setCurrentUserId] = useState('')
-  const [commentMenu, setCommentMenu] = useState(null)
-  const commentRefs = useRef(new Map())
-  const pressTimerRef = useRef(null)
-  const activeCommentsRef = useRef(null)
-  useEffect(() => { activeCommentsRef.current = activeComments }, [activeComments])
+  const commentsOpenRef = useRef(false)
 
-  useEffect(() => { api.get('/api/auth/me').then(({ data }) => setCurrentUserId(data.account?._id || '')).catch(() => {}) }, [])
+  const commentsItem = commentsFor ? items.find(item => item._id === commentsFor.id) ?? null : null
+  useEffect(() => { commentsOpenRef.current = Boolean(commentsItem) }, [commentsItem])
 
   const itemIds = items.map(item => item._id).join(',')
 
@@ -43,7 +64,7 @@ const ReelFeed = ({ items = [], onLike, onSave, onCommentAdded, onRefresh, empty
       const isVideo = el.tagName === 'VIDEO'
       if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
         if (isVideo) el.play().catch(() => {})
-        if (!activeCommentsRef.current) setActiveItemId(el.dataset.id)
+        if (!commentsOpenRef.current) setActiveItemId(el.dataset.id)
       } else if (isVideo) el.pause()
     }), { threshold: [0, 0.6, 1] })
     videoRefs.current.forEach(el => observer.observe(el))
@@ -67,7 +88,9 @@ const ReelFeed = ({ items = [], onLike, onSave, onCommentAdded, onRefresh, empty
   useEffect(() => {
     const audio = audioRef.current
     if (!audio) return
-    if (!activeSongUrl || isMuted) { audio.pause(); return }
+    if (!activeSongUrl) { audio.pause(); return }
+    // Mute only silences the song — it keeps playing so its synced lyrics stay in time.
+    audio.muted = isMuted
 
     const seekToStart = () => { audio.currentTime = activeSongStart }
     const loopClip = () => { if (audio.currentTime >= activeSongStart + activeSongDuration || audio.currentTime < activeSongStart) audio.currentTime = activeSongStart }
@@ -86,14 +109,27 @@ const ReelFeed = ({ items = [], onLike, onSave, onCommentAdded, onRefresh, empty
 
   useEffect(() => () => audioRef.current?.pause(), [])
 
+  const getActiveSongTime = useCallback(() => {
+    const audio = audioRef.current
+    return audio && activeSongUrl && audio.src === activeSongUrl ? audio.currentTime : null
+  }, [activeSongUrl])
+
   // A fresh mount (login, first visit to Reels) always starts at the first reel — the browser
   // can otherwise restore a stale scroll position on some navigations.
   useEffect(() => { feedRef.current?.scrollTo({ top: 0 }) }, [])
+
+  // Tapping the Reels tab while already here: the page re-fetches, the feed jumps back to the top.
+  useEffect(() => {
+    const backToTop = () => { setCommentsFor(null); feedRef.current?.scrollTo({ top: 0, behavior: 'smooth' }) }
+    window.addEventListener(REELS_REFRESH_EVENT, backToTop)
+    return () => window.removeEventListener(REELS_REFRESH_EVENT, backToTop)
+  }, [])
 
   // Pull-to-refresh: only engages when already scrolled to the very top and the user drags
   // further down from there (mirrors native app feed-refresh gestures). Uses raw Pointer
   // Events, same pattern as SwipeToConfirm, so it works for touch, mouse and pen alike.
   const onPullStart = event => {
+    if (!onRefresh || commentsOpenRef.current) return
     if (feedRef.current && feedRef.current.scrollTop <= 0) pullStartYRef.current = event.clientY
   }
   const onPullMove = event => {
@@ -120,7 +156,9 @@ const ReelFeed = ({ items = [], onLike, onSave, onCommentAdded, onRefresh, empty
 
   useEffect(() => {
     const onKeyDown = event => {
+      if (event.key === 'Escape' && commentsOpenRef.current) { setCommentsFor(null); return }
       if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+      if (commentsOpenRef.current) return
       const tag = document.activeElement?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA') return
       event.preventDefault()
@@ -136,70 +174,15 @@ const ReelFeed = ({ items = [], onLike, onSave, onCommentAdded, onRefresh, empty
     return next
   })
 
-  const openComments = async item => {
-    setActiveComments(item)
-    setCommentsError('')
-    setIsCommentsLoading(true)
-    try {
-      const { data } = await api.get(`/api/comments/${item._id}`)
-      setComments(data.comments)
-    } catch (error) {
-      setCommentsError(error.response?.data?.message || 'Could not load comments.')
-    } finally {
-      setIsCommentsLoading(false)
-    }
+  const openComments = (item, tab = 'comments') => {
+    setActiveItemId(item._id)
+    setCommentsFor({ id: item._id, tab })
   }
-  const addComment = async event => {
-    event.preventDefault()
-    if (!commentText.trim()) return
-    try {
-      setPendingAction('comment')
-      const { data } = await api.post('/api/comments', { food: activeComments._id, text: commentText })
-      setComments(previous => [data.comment, ...previous])
-      onCommentAdded?.(activeComments, comments.length + 1)
-      setCommentText('')
-    } catch (error) {
-      setCommentsError(error.response?.data?.message || 'Could not post comment.')
-    } finally {
-      setPendingAction('')
-    }
-  }
-
-  const openCommentMenu = comment => {
-    if (!comment._id || comment.user?._id !== currentUserId) return
-    const el = commentRefs.current.get(comment._id)
-    const rect = el?.getBoundingClientRect()
-    if (!rect) return
-    const width = 190
-    setCommentMenu({
-      comment,
-      style: {
-        top: Math.min(rect.bottom + 6, window.innerHeight - 110),
-        left: Math.min(rect.left, window.innerWidth - width - 12),
-        width
-      }
-    })
-  }
-  const closeCommentMenu = () => setCommentMenu(null)
-
-  const startPress = comment => { pressTimerRef.current = window.setTimeout(() => openCommentMenu(comment), 500) }
-  const cancelPress = () => window.clearTimeout(pressTimerRef.current)
-
-  const deleteComment = async comment => {
-    closeCommentMenu()
-    try {
-      await api.delete(`/api/comments/${comment._id}`)
-      setComments(previous => previous.filter(item => item._id !== comment._id))
-      onCommentAdded?.(activeComments, Math.max(0, comments.length - 1))
-    } catch (error) {
-      setCommentsError(error.response?.data?.message || 'Could not delete this comment.')
-    }
-  }
+  const closeComments = () => setCommentsFor(null)
 
   const runAction = async (action, item, callback) => {
-    const actionKey = `${action}-${item._id}`
     if (pendingAction) return
-    setPendingAction(actionKey)
+    setPendingAction(`${action}-${item._id}`)
     try {
       await callback?.(item)
     } finally {
@@ -207,70 +190,122 @@ const ReelFeed = ({ items = [], onLike, onSave, onCommentAdded, onRefresh, empty
     }
   }
 
-  const renderActionButtons = item => <>
-    <div className="reel-action-group"><button type="button" onClick={toggleMute} className="reel-action" aria-label={isMuted ? 'Turn sound on' : 'Turn sound off'}>{isMuted ? <VolumeX size={22} /> : <Volume2 size={22} />}</button></div>
-    <div className="reel-action-group"><button disabled={Boolean(pendingAction)} onClick={() => runAction('like', item, onLike)} className={`reel-action ${item.liked ? 'is-active' : ''}`} aria-label="Like">{pendingAction === `like-${item._id}` ? '...' : <Heart size={22} fill={item.liked ? 'currentColor' : 'none'} />}</button><div className="reel-action__count">{item.likeCount ?? 0}</div></div>
-    <div className="reel-action-group"><button disabled={Boolean(pendingAction)} onClick={() => runAction('save', item, onSave)} className={`reel-action ${item.saved ? 'is-active' : ''}`} aria-label="Save">{pendingAction === `save-${item._id}` ? '...' : <Bookmark size={22} fill={item.saved ? 'currentColor' : 'none'} />}</button><div className="reel-action__count">{item.savesCount ?? 0}</div></div>
-    <div className="reel-action-group"><button disabled={isCommentsLoading} onClick={() => openComments(item)} className="reel-action" aria-label="Comments">{isCommentsLoading ? '...' : <MessageCircle size={22} />}</button><div className="reel-action__count">{item.commentsCount ?? 0}</div></div>
-  </>
+  const renderActions = (item, variant) => {
+    const isLiking = pendingAction === `like-${item._id}`
+    const isSaving = pendingAction === `save-${item._id}`
+    return <div className={`rl-capsule rl-capsule--${variant}`} aria-label="Reel actions">
+      <button type="button" onClick={toggleMute} className="rl-act rl-act--icon" aria-label={isMuted ? 'Turn sound on' : 'Turn sound off'}>
+        {isMuted ? <VolumeX size={20} strokeWidth={1.5} aria-hidden="true" /> : <Volume2 size={20} strokeWidth={1.5} aria-hidden="true" />}
+      </button>
+      <button type="button" disabled={Boolean(pendingAction)} aria-busy={isLiking} onClick={() => runAction('like', item, onLike)} className={`rl-act${item.liked ? ' is-liked' : ''}`} aria-pressed={Boolean(item.liked)} aria-label={`${item.liked ? 'Unlike' : 'Like'} reel, ${item.likeCount ?? 0} likes`}>
+        {isLiking ? <span className="rl-spin" aria-hidden="true" /> : <Heart size={20} strokeWidth={1.5} fill={item.liked ? 'currentColor' : 'none'} aria-hidden="true" />}
+        <span className="rl-act__count">{formatCount(item.likeCount)}</span>
+      </button>
+      <button type="button" disabled={Boolean(pendingAction)} aria-busy={isSaving} onClick={() => runAction('save', item, onSave)} className={`rl-act${item.saved ? ' is-saved' : ''}`} aria-pressed={Boolean(item.saved)} aria-label={`${item.saved ? 'Remove from saved' : 'Save reel'}, ${item.savesCount ?? 0} saves`}>
+        {isSaving ? <span className="rl-spin" aria-hidden="true" /> : <Bookmark size={20} strokeWidth={1.5} fill={item.saved ? 'currentColor' : 'none'} aria-hidden="true" />}
+        <span className="rl-act__count">{formatCount(item.savesCount)}</span>
+      </button>
+      <button type="button" onClick={() => openComments(item)} className="rl-act" aria-label={`Open comments, ${item.commentsCount ?? 0} comments`}>
+        <MessageCircle size={20} strokeWidth={1.5} aria-hidden="true" />
+        <span className="rl-act__count">{formatCount(item.commentsCount)}</span>
+      </button>
+    </div>
+  }
 
-  return <div className={`reels-page${activeComments ? ' reels-page--comments-open' : ''}`}><audio ref={audioRef} /><div
-    className="reels-feed"
-    ref={feedRef}
-    role="list"
-    onPointerDown={onPullStart}
-    onPointerMove={onPullMove}
-    onPointerUp={onPullEnd}
-    onPointerCancel={onPullEnd}
-  >
-    <div className="reel-pull-indicator" style={{ opacity: pullDistance / PULL_THRESHOLD, transform: `translate(-50%, ${Math.min(pullDistance, PULL_THRESHOLD) - 40}px)` }} aria-hidden="true">
-      <span className={`reel-pull-spinner${isRefreshing ? ' is-spinning' : ''}`} />
-    </div>
-    {items.length === 0 && <div className="empty-state"><p>{emptyMessage}</p></div>}
-    {items.map(item => { const isCommentsActive = activeComments?._id === item._id; return <section key={item._id} className={`reel${isCommentsActive ? ' reel--comments-active' : ''}`} role="listitem">
-      <div className={`reel-media${isCommentsActive ? ' reel-media--floating' : ''}`}>
-        {item.mediaType === 'image'
-          ? <img ref={element => element ? videoRefs.current.set(item._id, element) : videoRefs.current.delete(item._id)} data-id={item._id} className="reel-video" src={item.video} alt={item.name} />
-          : <video ref={element => element ? videoRefs.current.set(item._id, element) : videoRefs.current.delete(item._id)} data-id={item._id} className="reel-video" src={item.video} muted={isMuted || Boolean(item.song?.url)} playsInline loop preload="metadata" />}
+  const renderPanel = item => {
+    const partner = item.foodPartner
+    const distance = getDistanceNote(partner)
+    const rating = item.averageRating ? item.averageRating.toFixed(1) : '0.0'
+    const partnerHead = <>
+      <span className="rl-ring">{partner?.profilePicture
+        ? <img src={partner.profilePicture} alt="" />
+        : <span className="rl-ring__initials" aria-hidden="true">{getInitials(partner?.name || 'Restaurant')}</span>}</span>
+      <span className="rl-panel__partner-name">{partner?.name || 'Restaurant'}</span>
+    </>
+    return <section className="rl-panel" aria-label="Dish details and actions">
+      <div className="rl-panel__row">
+        {partner?._id
+          ? <Link className="rl-panel__partner" to={`/food-partner/${partner._id}`} aria-label={`Visit ${partner.name || 'restaurant'}`}>{partnerHead}</Link>
+          : <span className="rl-panel__partner">{partnerHead}</span>}
+        <button type="button" className="rl-rating" onClick={() => openComments(item, 'reviews')} aria-label={`Open reviews, ${rating} stars from ${item.reviewCount || 0} reviews`}>
+          <span className="rl-rating__star" aria-hidden="true">★</span>
+          <span>{rating} ({item.reviewCount || 0})</span>
+        </button>
       </div>
-      <div className="reel-overlay"><div className="reel-overlay-gradient" aria-hidden="true" />
-        <div className="reel-actions reel-actions--inline">{renderActionButtons(item)}</div>
-        <div className="reel-content">{item.song?.title && <div className="reel-song" aria-label={`Song: ${item.song.title} by ${item.song.artist}`}><span aria-hidden="true">♪</span> {item.song.title} {item.song.artist ? `— ${item.song.artist}` : ''}</div>}<strong className="reel-title">{item.name}</strong><div className="reel-rating" aria-label={`${item.averageRating || 0} out of 5 stars from ${item.reviewCount || 0} reviews`}>★ {item.averageRating ? item.averageRating.toFixed(1) : '0.0'} <span>({item.reviewCount || 0})</span></div><p className="reel-description">{item.description}</p>{item.foodPartner?.distanceKm > STANDARD_DELIVERY_RANGE_KM && <p className="reel-distance-note">📍 This restaurant is {item.foodPartner.distanceKm}km away — delivery normally works up to {STANDARD_DELIVERY_RANGE_KM}km, but you can still order from here at a higher delivery fee.</p>}<div className="reel-links">{item.foodPartner?._id && <Link className="reel-btn" to={`/food-partner/${item.foodPartner._id}`}>Visit store</Link>}<Link className="reel-btn reel-btn-light" to={`/order/${item._id}`}>Order now</Link></div></div>
+      <div className="rl-panel__copy">
+        <h2 className="rl-panel__dish">{item.name}</h2>
+        {item.description && <p className="rl-panel__desc">{item.description}</p>}
       </div>
-    </section> })}
+      {(distance || item.song?.title) && <div className="rl-panel__row">
+        {distance ? <span className="rl-panel__distance" title={distance.title || undefined}>{distance.text}{distance.title && <span className="rl-sr-only"> — {distance.title}</span>}</span> : <span />}
+        {item.song?.title && <span className="rl-song" aria-label={`Song: ${item.song.title}${item.song.artist ? ` by ${item.song.artist}` : ''}`}>
+          <Music size={12} strokeWidth={1.5} aria-hidden="true" /><span>{item.song.title}{item.song.artist ? ` — ${item.song.artist}` : ''}</span>
+        </span>}
+      </div>}
+      <div className="rl-panel__ctas">
+        {partner?._id
+          ? <Link className="rl-cta rl-cta--glass" to={`/food-partner/${partner._id}`}><Store size={16} strokeWidth={1.5} aria-hidden="true" /><span>Visit Store</span></Link>
+          : <span className="rl-cta rl-cta--glass is-disabled" aria-disabled="true"><Store size={16} strokeWidth={1.5} aria-hidden="true" /><span>Visit Store</span></span>}
+        <Link className="rl-cta rl-cta--primary" to={`/order/${item._id}`}><span>Order Now{item.price != null ? ` · ₹${item.price}` : ''}</span></Link>
+      </div>
+    </section>
+  }
+
+  const isEmpty = items.length === 0
+
+  return <div className={`rl-page${commentsItem ? ' rl-page--comments' : ''}${isEmpty ? ' rl-page--state' : ''}`}>
+    <audio ref={audioRef} />
+    <ReelHeader title={title} />
+    {isEmpty
+      ? <div className="rl-state">{emptyState}</div>
+      : <div className="rl-stage">
+        <div className="rl-frame">
+          <div
+            className="rl-feed"
+            ref={feedRef}
+            role="list"
+            onPointerDown={onPullStart}
+            onPointerMove={onPullMove}
+            onPointerUp={onPullEnd}
+            onPointerCancel={onPullEnd}
+          >
+            <div className="rl-pull" style={{ opacity: pullDistance / PULL_THRESHOLD, transform: `translate(-50%, ${Math.min(pullDistance, PULL_THRESHOLD) - 40}px)` }} aria-hidden="true">
+              <span className={`rl-pull__spinner${isRefreshing ? ' is-spinning' : ''}`} />
+            </div>
+            {items.map(item => <section key={item._id} className={`rl-reel${commentsItem?._id === item._id ? ' is-commenting' : ''}`} role="listitem" aria-label={item.name}>
+              {item.mediaType === 'image'
+                ? <img ref={element => element ? videoRefs.current.set(item._id, element) : videoRefs.current.delete(item._id)} data-id={item._id} className="rl-media" src={item.video} alt={item.name} />
+                : <video ref={element => element ? videoRefs.current.set(item._id, element) : videoRefs.current.delete(item._id)} data-id={item._id} className="rl-media" src={item.video} muted={isMuted || Boolean(item.song?.url)} playsInline loop preload="metadata" />}
+              {item.song?.sticker && <SongOverlay song={item.song} getTime={item._id === activeItem?._id ? getActiveSongTime : null} />}
+              <div className="rl-scrim rl-scrim--top" aria-hidden="true" />
+              <div className="rl-scrim rl-scrim--bottom" aria-hidden="true" />
+              <div className="rl-overlay">
+                <div className="rl-overlay__rail">{renderActions(item, 'glass')}</div>
+                {renderPanel(item)}
+              </div>
+              <div className="rl-strip" aria-hidden={commentsItem?._id !== item._id}>
+                <span>{item.foodPartner?.name || 'Restaurant'} · {item.averageRating ? item.averageRating.toFixed(1) : '0.0'} ★</span>
+                <strong>{item.name}</strong>
+              </div>
+            </section>)}
+          </div>
+        </div>
+        <aside className="rl-outside" aria-label="Outside reel controls">
+          <div className="rl-updown">
+            <button type="button" onClick={() => scrollByReel(-1)} disabled={items.length < 2} aria-label="Previous reel"><ChevronUp size={20} strokeWidth={1.5} aria-hidden="true" /></button>
+            <button type="button" onClick={() => scrollByReel(1)} disabled={items.length < 2} aria-label="Next reel"><ChevronDown size={20} strokeWidth={1.5} aria-hidden="true" /></button>
+          </div>
+          {activeItem && renderActions(activeItem, 'solid')}
+        </aside>
+      </div>}
+    {commentsItem && <ReelComments
+      key={commentsItem._id}
+      item={commentsItem}
+      initialTab={commentsFor.tab}
+      me={me}
+      onClose={closeComments}
+      onCountChange={onCommentAdded}
+    />}
   </div>
-  {items.length > 1 && <div className="reels-scroll-nav">
-    <button type="button" onClick={() => scrollByReel(-1)} aria-label="Previous reel">▲</button>
-    <button type="button" onClick={() => scrollByReel(1)} aria-label="Next reel">▼</button>
-  </div>}
-  {activeItem && <div className="reel-actions reel-actions--floating">{renderActionButtons(activeItem)}</div>}
-  {activeComments && <aside className="comments-panel">
-    <div className="comments-drag-handle" aria-hidden="true" />
-    <div className="comments-header"><h2>Comments</h2><button className="comments-close" onClick={() => setActiveComments(null)} aria-label="Close comments">×</button></div>
-    <div className="comments-list">{isCommentsLoading ? <p>Loading comments...</p> : commentsError ? <p className="error-text" role="alert">{commentsError}</p> : comments.length === 0 ? <p>There is no comment</p> : comments.map(comment => {
-      const isMine = comment.user?._id === currentUserId
-      return <div
-        key={comment._id}
-        ref={element => element ? commentRefs.current.set(comment._id, element) : commentRefs.current.delete(comment._id)}
-        className={`comment${commentMenu?.comment._id === comment._id ? ' comment--menu-active' : ''}`}
-        onTouchStart={isMine ? () => startPress(comment) : undefined}
-        onTouchEnd={isMine ? cancelPress : undefined}
-        onTouchMove={isMine ? cancelPress : undefined}
-        onContextMenu={isMine ? event => event.preventDefault() : undefined}
-      >
-        {comment.user?.profilePicture ? <img className="comment-avatar" src={comment.user.profilePicture} alt="" /> : <div className="comment-avatar comment-avatar-fallback">{comment.user?.fullName?.slice(0, 1) || 'U'}</div>}
-        <div className="comment-body"><strong>{comment.user?.fullName}</strong><span>{comment.text}</span></div>
-        {isMine && <button type="button" className="comment-menu-btn" onClick={() => openCommentMenu(comment)} aria-label="Comment options"><MoreVertical size={16} /></button>}
-      </div>
-    })}</div>
-    <form className="comments-form" onSubmit={addComment}><input disabled={pendingAction === 'comment'} value={commentText} onChange={event => setCommentText(event.target.value)} placeholder="Add a comment" /><button disabled={pendingAction === 'comment'} type="submit">{pendingAction === 'comment' ? 'Posting...' : 'Post'}</button></form>
-  </aside>}
-  {commentMenu && <>
-    <div className="comment-menu-backdrop" onClick={closeCommentMenu} />
-    <div className="comment-menu-popup" style={commentMenu.style}>
-      <button type="button" className="comment-menu-delete" onClick={() => deleteComment(commentMenu.comment)}><Trash2 size={16} /> Delete</button>
-      <button type="button" className="comment-menu-cancel" onClick={closeCommentMenu}>Cancel</button>
-    </div>
-  </>}</div>
 }
 export default ReelFeed

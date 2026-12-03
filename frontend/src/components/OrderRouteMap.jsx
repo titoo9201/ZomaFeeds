@@ -1,30 +1,29 @@
 import { useEffect } from 'react'
 import { MapContainer, TileLayer, Marker, Polyline, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
-import { RESTAURANT_ICON, CUSTOMER_ICON } from '../config/mapIcons'
-import '../styles/riderMap.css'
+import { TRACK_RESTAURANT_ICON, TRACK_HOME_ICON } from '../config/mapIcons'
+import '../styles/tracking.css'
 
 const FitBounds = ({ points }) => {
   const map = useMap()
-  useEffect(() => { if (points.length > 1) map.fitBounds(points, { padding: [32, 32] }) }, [points, map])
+  useEffect(() => { if (points.length > 1) map.fitBounds(points, { padding: [48, 48] }) }, [points, map])
   return null
 }
 
-const OrderRouteMap = ({ pickupLocation, dropLocation }) => {
-  if (!pickupLocation?.lat || !dropLocation?.lat) return <div className="rider-map-empty">Preparing your order...</div>
+// Static restaurant → home route shown before a rider is assigned (Stitch c_16 "preparing").
+// `muted` draws the grey dashed line used while the kitchen is still preparing.
+const OrderRouteMap = ({ pickupLocation, dropLocation, muted = false }) => {
+  if (!pickupLocation?.lat || !dropLocation?.lat) return <div className="tk-map tk-map--empty" role="status">Preparing your order...</div>
 
   const points = [[pickupLocation.lat, pickupLocation.lng], [dropLocation.lat, dropLocation.lng]]
 
-  return <div className="rider-map-wrap">
-    <MapContainer center={points[0]} zoom={13} scrollWheelZoom={false} className="rider-map">
-      <TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-      <FitBounds points={points} />
-      <Marker position={points[0]} icon={RESTAURANT_ICON} />
-      <Marker position={points[1]} icon={CUSTOMER_ICON} />
-      <Polyline positions={points} color="#E23744" weight={3} dashArray="6 8" />
-    </MapContainer>
-    <p className="rider-map-eta">Your delivery partner will pick this up once assigned</p>
-  </div>
+  return <MapContainer center={points[0]} zoom={13} scrollWheelZoom={false} zoomControl={false} className="tk-map">
+    <TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+    <FitBounds points={points} />
+    <Polyline positions={points} pathOptions={{ color: muted ? '#65656B' : '#D7141A', weight: muted ? 3 : 4, dashArray: '5 5', lineCap: 'round' }} />
+    <Marker position={points[0]} icon={TRACK_RESTAURANT_ICON} />
+    <Marker position={points[1]} icon={TRACK_HOME_ICON} />
+  </MapContainer>
 }
 
 export default OrderRouteMap

@@ -57,6 +57,18 @@ const foodPartnerSchema = new mongoose.Schema({
     packagingCharge: {
         type: Number,
         default: 0
+    },
+    // Up to 6 values from config/cuisines.js, shown on restaurant cards and the store page.
+    cuisines: {
+        type: [String],
+        default: []
+    },
+    // Kitchen preparation time used for the customer-facing delivery estimate (utils/eta.js).
+    prepTimeMinutes: {
+        type: Number,
+        default: 20,
+        min: 5,
+        max: 120
     }
 })
 

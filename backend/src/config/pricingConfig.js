@@ -15,4 +15,7 @@ module.exports = {
     // Premium-band (15km-30km) delivery fee = PREMIUM_BASE_FEE + (extra km beyond 15 * PREMIUM_PER_KM_CHARGE).
     PREMIUM_BASE_FEE: 50,
     PREMIUM_PER_KM_CHARGE: 12,
+    // A rider is only offered (and can only claim) orders whose restaurant is within this
+    // distance of the rider's last known location.
+    RIDER_PICKUP_RADIUS_KM: 10,
 };

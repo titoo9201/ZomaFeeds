@@ -5,6 +5,9 @@ const saveModel = require("../models/save.model")
 const commentModel = require('../models/comment.model')
 const reviewModel = require('../models/review.model')
 const mapService = require('../services/map.service')
+const { withEffectiveOpenStatus } = require('../utils/openingHours')
+const { withEta } = require('../utils/eta')
+const { parseSong } = require('../utils/song')
 const { v4: uuid } = require("uuid")
 
 async function getPartnerRatingMap() {
@@ -14,15 +17,6 @@ async function getPartnerRatingMap() {
         { $group: { _id: '$foodPartner', total: { $sum: '$reviews.rating' }, count: { $sum: 1 } } }
     ]);
     return new Map(stats.map(item => [String(item._id), { averageRating: Number((item.total / item.count).toFixed(1)), reviewCount: item.count }]));
-}
-
-function parseSong(rawSong) {
-    if (!rawSong) return undefined;
-    const song = typeof rawSong === 'string' ? JSON.parse(rawSong) : rawSong;
-    if (!song?.title || !song?.url) return undefined;
-    const clipDuration = Math.min(30, Math.max(5, Number(song.clipDuration) || 30));
-    const startTime = Math.max(0, Number(song.startTime) || 0);
-    return { id: song.id, title: song.title, artist: song.artist, image: song.image, url: song.url, startTime, clipDuration };
 }
 
 async function createFood(req, res) {
@@ -91,7 +85,7 @@ async function getFoodItems(req, res) {
     const distanceMap = await mapService.getPartnersWithinServiceRadius(req.user.location?.coordinates);
 
     const [foodItems, likes, saves, partnerRatingMap] = await Promise.all([
-        foodModel.find({}).populate('foodPartner', 'name address profilePicture isOpen openingTime closingTime'),
+        foodModel.find({}).populate('foodPartner', 'name address profilePicture isOpen openingTime closingTime restaurantType cuisines prepTimeMinutes'),
         likeModel.find({ user: req.user._id }).select('food'),
         saveModel.find({ user: req.user._id }).select('food'),
         getPartnerRatingMap()
@@ -111,7 +105,7 @@ async function getFoodItems(req, res) {
         const object = item.toObject();
         const partnerId = object.foodPartner ? String(object.foodPartner._id) : null;
         const partnerRating = partnerId ? partnerRatingMap.get(partnerId) : undefined;
-        if (object.foodPartner) object.foodPartner = { ...object.foodPartner, averageRating: partnerRating?.averageRating || 0, reviewCount: partnerRating?.reviewCount || 0, distanceKm: distanceMap?.get(partnerId) };
+        if (object.foodPartner) object.foodPartner = withEta({ ...withEffectiveOpenStatus(object.foodPartner), averageRating: partnerRating?.averageRating || 0, reviewCount: partnerRating?.reviewCount || 0, distanceKm: distanceMap?.get(partnerId) });
         return { ...object, liked: liked.has(String(item._id)), saved: saved.has(String(item._id)), commentsCount: commentCountMap.get(String(item._id)) || 0, averageRating: stats ? Number(stats.averageRating.toFixed(1)) : 0, reviewCount: stats?.reviewCount || 0 };
     });
 
@@ -215,7 +209,8 @@ async function getSaveFood(req, res) {
 
     const user = req.user;
 
-    const savedFoods = await saveModel.find({ user: user._id }).populate({ path: 'food', populate: { path: 'foodPartner', select: 'name address profilePicture isOpen openingTime closingTime' } });
+    const distanceMap = await mapService.getPartnersWithinServiceRadius(user.location?.coordinates);
+    const savedFoods = await saveModel.find({ user: user._id }).populate({ path: 'food', populate: { path: 'foodPartner', select: 'name address profilePicture isOpen openingTime closingTime restaurantType cuisines prepTimeMinutes' } });
     const savedIds = savedFoods.map(item => item.food?._id).filter(Boolean);
     const [likes, commentCounts, savedReviewStats, partnerRatingMap] = await Promise.all([
         likeModel.find({ user: user._id, food: { $in: savedIds } }).select('food'),
@@ -232,7 +227,7 @@ async function getSaveFood(req, res) {
         const stats = savedReviewMap.get(foodId);
         const object = item.food.toObject();
         const partnerRating = object.foodPartner ? partnerRatingMap.get(String(object.foodPartner._id)) : undefined;
-        if (object.foodPartner) object.foodPartner = { ...object.foodPartner, averageRating: partnerRating?.averageRating || 0, reviewCount: partnerRating?.reviewCount || 0 };
+        if (object.foodPartner) object.foodPartner = withEta({ ...withEffectiveOpenStatus(object.foodPartner), averageRating: partnerRating?.averageRating || 0, reviewCount: partnerRating?.reviewCount || 0, distanceKm: distanceMap?.get(String(object.foodPartner._id)) });
         return {
             ...object,
             liked: liked.has(foodId),
